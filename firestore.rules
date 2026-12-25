@@ -1,0 +1,257 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSlotId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn()
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true;
+    }
+
+    function isBoundedStringList(lst, maxSize) {
+      return lst is list
+        && lst.size() <= maxSize
+        && (lst.size() == 0 || lst[0] is string);
+    }
+
+    function isValidProfile(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'displayName', 'xp', 'level', 'forgeXp', 'forgeLevel',
+          'forgePity', 'shards', 'materials', 'stats', 'preferences',
+          'schemaVersion', 'saveVersion', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'displayName', 'avatarColor', 'xp', 'level', 'forgeXp',
+          'forgeLevel', 'forgePity', 'shards', 'materials', 'unlockedTitles',
+          'discoveredUnits', 'discoveredItems', 'completedQuests',
+          'claimedMilestones', 'achievements', 'questProgress', 'stats',
+          'preferences', 'schemaVersion', 'saveVersion', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 24
+        && (!('avatarColor' in data) || (data.avatarColor is string && data.avatarColor.size() >= 1 && data.avatarColor.size() <= 24))
+        && data.xp is number && data.xp >= 0 && data.xp <= 10000000
+        && data.level is number && data.level >= 1 && data.level <= 200
+        && data.forgeXp is number && data.forgeXp >= 0 && data.forgeXp <= 10000000
+        && data.forgeLevel is number && data.forgeLevel >= 1 && data.forgeLevel <= 100
+        && data.forgePity is number && data.forgePity >= 0 && data.forgePity <= 20
+        && data.shards is number && data.shards >= 0 && data.shards <= 10000000
+        && data.materials is map && data.materials.size() <= 16
+        && data.stats is map && data.stats.size() <= 24
+        && data.preferences is map && data.preferences.size() <= 20
+        && (!('questProgress' in data) || (data.questProgress is map && data.questProgress.size() <= 60))
+        && (!('unlockedTitles' in data) || isBoundedStringList(data.unlockedTitles, 40))
+        && (!('discoveredUnits' in data) || isBoundedStringList(data.discoveredUnits, 80))
+        && (!('discoveredItems' in data) || isBoundedStringList(data.discoveredItems, 60))
+        && (!('completedQuests' in data) || isBoundedStringList(data.completedQuests, 80))
+        && (!('claimedMilestones' in data) || isBoundedStringList(data.claimedMilestones, 60))
+        && (!('achievements' in data) || isBoundedStringList(data.achievements, 60))
+        && data.schemaVersion is number && data.schemaVersion >= 1 && data.schemaVersion <= 20
+        && data.saveVersion is number && data.saveVersion >= 1
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateAccount(data, userId) {
+      return data.keys().hasAll(['ownerId', 'email', 'provider', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'email', 'provider', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.email is string && data.email.size() <= 128
+        && data.provider is string && data.provider.size() >= 1 && data.provider.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSaveSlot(data, userId, slotId) {
+      return data.keys().hasAll([
+          'ownerId', 'slotId', 'label', 'game', 'summary', 'isAutosave',
+          'isArchive', 'schemaVersion', 'saveVersion', 'integrityHash',
+          'payload', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'slotId', 'label', 'game', 'summary', 'isAutosave',
+          'isArchive', 'schemaVersion', 'saveVersion', 'integrityHash',
+          'payload', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.slotId is string && data.slotId == slotId
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 40
+        && (data.game == 'crown-hex' || data.game == 'banner-clash')
+        && data.summary is string && data.summary.size() <= 160
+        && data.isAutosave is bool
+        && data.isArchive is bool
+        && data.schemaVersion is number && data.schemaVersion >= 1 && data.schemaVersion <= 20
+        && data.saveVersion is number && data.saveVersion >= 1
+        && data.integrityHash is string && data.integrityHash.size() >= 8 && data.integrityHash.size() <= 64
+        && data.payload is map && data.payload.size() <= 24
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBackup(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'sourceSlotId', 'reason', 'label', 'game', 'summary',
+          'schemaVersion', 'saveVersion', 'integrityHash', 'payload', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'sourceSlotId', 'reason', 'label', 'game', 'summary',
+          'schemaVersion', 'saveVersion', 'integrityHash', 'payload', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && isValidSlotId(data.sourceSlotId)
+        && (data.reason == 'new-game' || data.reason == 'overwrite' || data.reason == 'manual' || data.reason == 'migration')
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 40
+        && (data.game == 'crown-hex' || data.game == 'banner-clash')
+        && data.summary is string && data.summary.size() <= 160
+        && data.schemaVersion is number && data.schemaVersion >= 1 && data.schemaVersion <= 20
+        && data.saveVersion is number && data.saveVersion >= 1
+        && data.integrityHash is string && data.integrityHash.size() >= 8 && data.integrityHash.size() <= 64
+        && data.payload is map && data.payload.size() <= 24
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMatchRecord(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'game', 'mode', 'result', 'roundReached',
+          'winnerLabel', 'squadSummary', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'game', 'mode', 'result', 'placement', 'roundReached',
+          'trophies', 'remainingHp', 'damageDealtTotal', 'xpEarned',
+          'winnerLabel', 'squadSummary', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && (data.game == 'crown-hex' || data.game == 'banner-clash')
+        && (data.mode == 'solo' || data.mode == 'versus' || data.mode == 'siege' || data.mode == 'gauntlet')
+        && (data.result == 'win' || data.result == 'loss' || data.result == 'p1-win' || data.result == 'p2-win')
+        && data.roundReached is number && data.roundReached >= 0 && data.roundReached <= 200
+        && (!('placement' in data) || (data.placement is number && data.placement >= 1 && data.placement <= 16))
+        && (!('trophies' in data) || (data.trophies is number && data.trophies >= 0 && data.trophies <= 50))
+        && (!('remainingHp' in data) || (data.remainingHp is number && data.remainingHp >= 0 && data.remainingHp <= 500))
+        && (!('damageDealtTotal' in data) || (data.damageDealtTotal is number && data.damageDealtTotal >= 0 && data.damageDealtTotal <= 1000000))
+        && (!('xpEarned' in data) || (data.xpEarned is number && data.xpEarned >= 0 && data.xpEarned <= 100000))
+        && data.winnerLabel is string && data.winnerLabel.size() >= 1 && data.winnerLabel.size() <= 40
+        && data.squadSummary is list && data.squadSummary.size() <= 8
+        && (data.squadSummary.size() == 0 || data.squadSummary[0] is map)
+        && data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      // Main progression profile (one doc per player: profile/main)
+      match /profile/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(docId) && docId == 'main'
+          && isOwner(userId)
+          && isValidProfile(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(docId) && docId == 'main'
+          && isOwner(userId)
+          && isValidProfile(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().saveVersion >= existing().saveVersion
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'avatarColor', 'xp', 'level', 'forgeXp', 'forgeLevel',
+            'forgePity', 'shards', 'materials', 'unlockedTitles', 'discoveredUnits',
+            'discoveredItems', 'completedQuests', 'claimedMilestones', 'achievements',
+            'questProgress', 'stats', 'preferences', 'schemaVersion', 'saveVersion',
+            'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+
+      // Strictly owner-only private PII document
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(docId) && docId == 'account'
+          && isOwner(userId)
+          && isValidPrivateAccount(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(docId) && docId == 'account'
+          && isOwner(userId)
+          && isValidPrivateAccount(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'provider', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      // Independent unlimited cloud save slots, per-game autosaves, and archives
+      match /saves/{slotId} {
+        allow get: if isValidId(userId) && isValidSlotId(slotId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidSlotId(slotId)
+          && isOwner(userId)
+          && isValidSaveSlot(incoming(), userId, slotId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidSlotId(slotId)
+          && isOwner(userId)
+          && isValidSaveSlot(incoming(), userId, slotId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().slotId == existing().slotId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().saveVersion >= existing().saveVersion
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'label', 'game', 'summary', 'isAutosave', 'isArchive',
+            'schemaVersion', 'saveVersion', 'integrityHash', 'payload', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidSlotId(slotId) && isOwner(userId);
+      }
+
+      // Append-only recovery backups (cannot be altered by client updates)
+      match /backups/{backupId} {
+        allow get: if isValidId(userId) && isValidId(backupId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(backupId)
+          && isOwner(userId)
+          && isValidBackup(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(backupId) && isOwner(userId);
+      }
+
+      // Permanent match history records
+      match /matches/{matchId} {
+        allow get: if isValidId(userId) && isValidId(matchId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(matchId)
+          && isOwner(userId)
+          && isValidMatchRecord(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(matchId) && isOwner(userId);
+      }
+    }
+  }
+}

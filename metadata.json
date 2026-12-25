@@ -1,0 +1,6 @@
+{
+  "name": "Twinforge Arena",
+  "description": "Two complete auto battler games in one arena: Crown Hex tactical grid auto chess and Banner Clash horizontal squad battler, each playable solo against AI or in 2-player local versus.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

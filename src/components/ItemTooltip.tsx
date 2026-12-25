@@ -1,0 +1,240 @@
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ArrowRight, Sparkles } from 'lucide-react';
+import { ITEMS, RELIC_ITEMS } from '../games/crownHex/data';
+import { ItemId } from '../games/crownHex/types';
+import { RARITY_MARKERS } from '../lib/preferences';
+import { usePlayer } from '../context/PlayerContext';
+import { ItemIcon } from './UnitArt';
+
+interface ItemTooltipProps {
+  itemId: ItemId;
+  compareItemId?: ItemId | null;
+  contextLabel?: string;
+  children: React.ReactNode;
+}
+
+function getNumericStats(id: ItemId): Record<string, number> {
+  const it = ITEMS[id];
+  if (!it) return {};
+  return {
+    AD: it.stats.ad ?? 0,
+    HP: it.stats.hp ?? 0,
+    Armor: it.stats.armor ?? 0,
+    AS: Math.round((it.stats.as ?? 0) * 100),
+    SP: Math.round((it.stats.sp ?? 0) * 100),
+    Crit: Math.round((it.stats.crit ?? 0) * 100),
+    Lifesteal: Math.round((it.stats.lifesteal ?? 0) * 100),
+    Thorns: it.stats.thorns ?? 0,
+    Mana: it.stats.startMana ?? 0,
+  };
+}
+
+function getUpgradesFrom(componentId: ItemId): ItemId[] {
+  return (Object.keys(ITEMS) as ItemId[]).filter((k) => {
+    const rec = ITEMS[k].recipe;
+    return rec && (rec[0] === componentId || rec[1] === componentId);
+  });
+}
+
+function getRarity(id: ItemId) {
+  if (RELIC_ITEMS.includes(id)) return RARITY_MARKERS.relic;
+  if (ITEMS[id]?.isComponent) return RARITY_MARKERS.component;
+  return RARITY_MARKERS.forged;
+}
+
+export const ItemTooltip: React.FC<ItemTooltipProps> = ({
+  itemId,
+  compareItemId,
+  contextLabel,
+  children,
+}) => {
+  const { preferences } = usePlayer();
+  const triggerRef = useRef<HTMLDivElement>(null);
+  const tipRef = useRef<HTMLDivElement>(null);
+  const openTimer = useRef<number | null>(null);
+  const closeTimer = useRef<number | null>(null);
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+
+  const item = ITEMS[itemId];
+  const compareItem = compareItemId && compareItemId !== itemId ? ITEMS[compareItemId] : null;
+
+  const scheduleOpen = () => {
+    if (!preferences.showTooltips) return;
+    if (closeTimer.current) window.clearTimeout(closeTimer.current);
+    const delay = preferences.motor.hoverDelayMs;
+    if (delay <= 0) {
+      setOpen(true);
+      return;
+    }
+    if (openTimer.current) window.clearTimeout(openTimer.current);
+    openTimer.current = window.setTimeout(() => setOpen(true), delay);
+  };
+
+  const scheduleClose = () => {
+    if (openTimer.current) window.clearTimeout(openTimer.current);
+    closeTimer.current = window.setTimeout(() => setOpen(false), 120);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (openTimer.current) window.clearTimeout(openTimer.current);
+      if (closeTimer.current) window.clearTimeout(closeTimer.current);
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open || !triggerRef.current || !tipRef.current) return;
+    const tRect = triggerRef.current.getBoundingClientRect();
+    const pRect = tipRef.current.getBoundingClientRect();
+    const pad = 12;
+
+    let left = tRect.left + tRect.width / 2 - pRect.width / 2;
+    left = Math.max(pad, Math.min(window.innerWidth - pRect.width - pad, left));
+
+    let top = tRect.top - pRect.height - 10;
+    if (top < pad) {
+      top = Math.min(window.innerHeight - pRect.height - pad, tRect.bottom + 10);
+    }
+    setPos({ top, left });
+  }, [open, itemId, compareItemId]);
+
+  if (!item || !preferences.showTooltips) return <>{children}</>;
+
+  const rarity = getRarity(itemId);
+  const stats = getNumericStats(itemId);
+  const compStats = compareItem ? getNumericStats(compareItem.id) : null;
+  const upgrades = item.isComponent ? getUpgradesFrom(itemId).slice(0, 4) : [];
+  const showShape = preferences.visual.nonColorMarkers;
+  const isFav = preferences.qol.favoriteItems.includes(itemId);
+  const isLocked = preferences.qol.lockedItems.includes(itemId);
+
+  const statRows = Object.entries(stats).filter(
+    ([k, val]) => val !== 0 || (compStats && compStats[k] !== 0)
+  );
+
+  return (
+    <div
+      ref={triggerRef}
+      className="inline-flex"
+      onMouseEnter={scheduleOpen}
+      onMouseLeave={scheduleClose}
+      onFocus={scheduleOpen}
+      onBlur={scheduleClose}
+    >
+      {children}
+      {open &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={tipRef}
+            role="tooltip"
+            onMouseEnter={() => {
+              if (closeTimer.current) window.clearTimeout(closeTimer.current);
+            }}
+            onMouseLeave={scheduleClose}
+            style={{ top: pos.top, left: pos.left }}
+            className="fixed z-[90] w-72 modal-frame rounded-xl p-3.5 text-left space-y-2.5 shadow-2xl"
+          >
+            {/* Header */}
+            <div className="flex items-start gap-2.5">
+              <div className="w-10 h-10 rounded-lg bg-[#0B0E1A] border border-white/15 flex items-center justify-center shrink-0">
+                <ItemIcon id={item.id} size={22} color={item.color} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-[#F2EEE4] truncate">
+                    {isFav ? '★ ' : ''}
+                    {item.name}
+                  </span>
+                  <span className="font-mono text-[10px] text-[#9BA8C7] shrink-0">
+                    iLvl {rarity.ilvl}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 mt-0.5 text-[11px] flex-wrap">
+                  <span className="font-semibold" style={{ color: rarity.color }}>
+                    {showShape ? `${rarity.shape} ` : ''}
+                    {rarity.label}
+                  </span>
+                  {isLocked && <span className="text-[#F5B742]">[LOCKED]</span>}
+                  {contextLabel && <span className="text-[#9BA8C7]">· {contextLabel}</span>}
+                </div>
+              </div>
+            </div>
+
+            {/* Stat breakdown + comparison delta */}
+            {statRows.length > 0 && (
+              <div className="space-y-1 py-2 border-y border-white/10 font-mono text-[11px]">
+                {statRows.map(([k, val]) => {
+                  const pct = k === 'AS' || k === 'SP' || k === 'Crit' || k === 'Lifesteal';
+                  const delta = compStats ? val - (compStats[k] ?? 0) : null;
+                  return (
+                    <div key={k} className="flex items-center justify-between gap-2 tabular-nums">
+                      <span className="text-[#9BA8C7]">{k}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[#F2EEE4] font-semibold">
+                          {val > 0 ? `+${val}${pct ? '%' : ''}` : `0${pct ? '%' : ''}`}
+                        </span>
+                        {delta !== null && delta !== 0 && (
+                          <span
+                            className="text-[10px] font-bold"
+                            style={{
+                              color: delta > 0 ? 'var(--color-stat-pos)' : 'var(--color-stat-neg)',
+                            }}
+                          >
+                            ({delta > 0 ? `▲ +${delta}` : `▼ ${delta}`}
+                            {pct ? '%' : ''})
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Effect description */}
+            <div className="text-xs text-[#D2D8E4] leading-snug flex items-start gap-1.5">
+              <Sparkles size={12} className="shrink-0 mt-0.5 text-[#F5B742]" aria-hidden="true" />
+              <span>{item.shortText}</span>
+            </div>
+
+            {/* Recipe source */}
+            {item.recipe && (
+              <div className="pt-1.5 border-t border-white/8 text-[11px] text-[#9BA8C7] flex items-center gap-1.5 flex-wrap">
+                <span className="font-semibold text-[#D2D8E4]">Recipe:</span>
+                <span>{ITEMS[item.recipe[0]]?.name}</span>
+                <span>+</span>
+                <span>{ITEMS[item.recipe[1]]?.name}</span>
+              </div>
+            )}
+
+            {/* Upgrades into (for components) */}
+            {upgrades.length > 0 && (
+              <div className="pt-1.5 border-t border-white/8 space-y-1">
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-[#F5B742]">
+                  Forges Into
+                </div>
+                <div className="space-y-0.5">
+                  {upgrades.map((uid) => (
+                    <div key={uid} className="text-[11px] text-[#C5CEE3] flex items-center gap-1.5">
+                      <ArrowRight size={10} className="text-[#F5B742] shrink-0" aria-hidden="true" />
+                      <span className="truncate">{ITEMS[uid]?.name}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {compareItem && (
+              <div className="pt-1 text-[10px] text-[#7D8BA8]">
+                Compared against: <span className="text-[#D2D8E4]">{compareItem.name}</span>
+              </div>
+            )}
+          </div>,
+          document.body
+        )}
+    </div>
+  );
+};

@@ -1,0 +1,182 @@
+{
+  "entities": {
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Permanent per-player RPG progression, XP, crafting mastery, quests, achievements, stats, and accessibility preferences.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "avatarColor": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "xp": { "type": "number" },
+        "level": { "type": "number" },
+        "forgeXp": { "type": "number" },
+        "forgeLevel": { "type": "number" },
+        "forgePity": { "type": "number" },
+        "shards": { "type": "number" },
+        "materials": { "type": "object" },
+        "unlockedTitles": { "type": "array" },
+        "discoveredUnits": { "type": "array" },
+        "discoveredItems": { "type": "array" },
+        "completedQuests": { "type": "array" },
+        "claimedMilestones": { "type": "array" },
+        "achievements": { "type": "array" },
+        "questProgress": { "type": "object" },
+        "stats": { "type": "object" },
+        "preferences": { "type": "object" },
+        "schemaVersion": { "type": "number" },
+        "saveVersion": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "displayName",
+        "xp",
+        "level",
+        "forgeXp",
+        "forgeLevel",
+        "forgePity",
+        "shards",
+        "materials",
+        "stats",
+        "preferences",
+        "schemaVersion",
+        "saveVersion",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PrivateAccount": {
+      "title": "PrivateAccount",
+      "description": "Strictly owner-only account metadata isolating PII from profile data.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 128 },
+        "provider": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "email", "provider", "createdAt", "updatedAt"]
+    },
+    "CloudSaveSlot": {
+      "title": "CloudSaveSlot",
+      "description": "Permanent per-player game save snapshot with monotonic version guard and checksum.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slotId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "game": { "type": "string", "enum": ["crown-hex", "banner-clash"] },
+        "summary": { "type": "string", "maxLength": 160 },
+        "isAutosave": { "type": "boolean" },
+        "isArchive": { "type": "boolean" },
+        "schemaVersion": { "type": "number" },
+        "saveVersion": { "type": "number" },
+        "integrityHash": { "type": "string", "minLength": 8, "maxLength": 64 },
+        "payload": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "slotId",
+        "label",
+        "game",
+        "summary",
+        "isAutosave",
+        "isArchive",
+        "schemaVersion",
+        "saveVersion",
+        "integrityHash",
+        "payload",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SaveBackup": {
+      "title": "SaveBackup",
+      "description": "Automatic recovery backup created before new-game archive transitions or manual overwrites.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sourceSlotId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reason": { "type": "string", "enum": ["new-game", "overwrite", "manual", "migration"] },
+        "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "game": { "type": "string", "enum": ["crown-hex", "banner-clash"] },
+        "summary": { "type": "string", "maxLength": 160 },
+        "schemaVersion": { "type": "number" },
+        "saveVersion": { "type": "number" },
+        "integrityHash": { "type": "string", "minLength": 8, "maxLength": 64 },
+        "payload": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "sourceSlotId",
+        "reason",
+        "label",
+        "game",
+        "summary",
+        "schemaVersion",
+        "saveVersion",
+        "integrityHash",
+        "payload",
+        "createdAt"
+      ]
+    },
+    "MatchRecordDoc": {
+      "title": "MatchRecordDoc",
+      "description": "Permanent completed match record owned by a single player.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "game": { "type": "string", "enum": ["crown-hex", "banner-clash"] },
+        "mode": { "type": "string", "enum": ["solo", "versus", "siege", "gauntlet"] },
+        "result": { "type": "string", "enum": ["win", "loss", "p1-win", "p2-win"] },
+        "placement": { "type": "number" },
+        "roundReached": { "type": "number" },
+        "trophies": { "type": "number" },
+        "remainingHp": { "type": "number" },
+        "damageDealtTotal": { "type": "number" },
+        "xpEarned": { "type": "number" },
+        "winnerLabel": { "type": "string", "maxLength": 40 },
+        "squadSummary": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "game",
+        "mode",
+        "result",
+        "roundReached",
+        "winnerLabel",
+        "squadSummary",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/profile/{docId}": {
+      "schema": { "$ref": "#/entities/PlayerProfile" },
+      "description": "Single main progression profile doc per signed-in player."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/PrivateAccount" },
+      "description": "Owner-only PII document storing account email and sign-in provider."
+    },
+    "/users/{userId}/saves/{slotId}": {
+      "schema": { "$ref": "#/entities/CloudSaveSlot" },
+      "description": "Independent cloud save slots, per-game autosaves, and archived runs per player."
+    },
+    "/users/{userId}/backups/{backupId}": {
+      "schema": { "$ref": "#/entities/SaveBackup" },
+      "description": "Append-only recovery backups protecting against accidental overwrite or data loss."
+    },
+    "/users/{userId}/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/MatchRecordDoc" },
+      "description": "Historical completed match records per player."
+    }
+  }
+}

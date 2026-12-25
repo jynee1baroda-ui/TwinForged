@@ -1,0 +1,474 @@
+import 'dotenv/config';
+import crypto from 'crypto';
+import express, { Request, Response, NextFunction } from 'express';
+import fs from 'fs';
+import http from 'http';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const isProduction = process.env.NODE_ENV === 'production';
+const PORT = Number(process.env.PORT) || 3000;
+
+type ArenaGame = 'crown-hex' | 'banner-clash';
+
+interface StoredRoom {
+  code: string;
+  hostName: string;
+  game: ArenaGame;
+  partnerMode: 'ai-ally' | 'local-friend' | 'online-pending';
+  createdAt: number;
+  updatedAt: number;
+  squadCode: string | null;
+  squadAuthor: string | null;
+  guestName: string | null;
+  guestSquadCode: string | null;
+  guestSquadAuthor: string | null;
+}
+
+interface RateBucket {
+  count: number;
+  resetAt: number;
+}
+
+const ROOM_TTL_MS = 6 * 60 * 60 * 1000;
+const MAX_ROOMS = 500;
+const MAX_RATE_BUCKETS = 2000;
+const ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const ROOM_CODE_RE = /^TF-[A-Z0-9]{4}$/;
+const SQUAD_CODE_RE = /^(CH1|BC1):[A-Za-z0-9+/=]{8,4096}$/;
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const BLOCKED_TERMS = ['script', 'javascript', 'onerror', 'onload', 'alert(', 'eval(', 'fuck', 'shit', 'bitch', 'asshole'];
+
+const rooms = new Map<string, StoredRoom>();
+const rateBuckets = new Map<string, RateBucket>();
+
+function pruneRooms() {
+  const now = Date.now();
+  for (const [code, room] of rooms.entries()) {
+    if (now - room.updatedAt > ROOM_TTL_MS) {
+      rooms.delete(code);
+    }
+  }
+  while (rooms.size > MAX_ROOMS) {
+    const oldestKey = rooms.keys().next().value;
+    if (!oldestKey) break;
+    rooms.delete(oldestKey);
+  }
+}
+
+function pruneRateBuckets() {
+  const now = Date.now();
+  for (const [key, bucket] of rateBuckets.entries()) {
+    if (now > bucket.resetAt) rateBuckets.delete(key);
+  }
+  while (rateBuckets.size > MAX_RATE_BUCKETS) {
+    const oldestKey = rateBuckets.keys().next().value;
+    if (!oldestKey) break;
+    rateBuckets.delete(oldestKey);
+  }
+}
+
+function createRateLimiter(bucketName: string, maxRequests: number, windowMs: number) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    pruneRateBuckets();
+    const clientIp = String(req.ip || req.socket.remoteAddress || 'unknown').slice(0, 64);
+    const key = `${bucketName}:${clientIp}`;
+    const now = Date.now();
+    const existing = rateBuckets.get(key);
+    if (!existing || now > existing.resetAt) {
+      rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+      next();
+      return;
+    }
+    if (existing.count >= maxRequests) {
+      res.setHeader('Retry-After', String(Math.ceil((existing.resetAt - now) / 1000)));
+      res.status(429).json({ error: 'Too many requests. Please pause briefly and try again.' });
+      return;
+    }
+    existing.count += 1;
+    next();
+  };
+}
+
+function makeRoomCode(): string {
+  for (let attempt = 0; attempt < 30; attempt++) {
+    let suffix = '';
+    for (let i = 0; i < 4; i++) {
+      suffix += ROOM_CHARS[crypto.randomInt(0, ROOM_CHARS.length)];
+    }
+    const candidate = `TF-${suffix}`;
+    if (!rooms.has(candidate)) return candidate;
+  }
+  const fallbackHex = crypto.randomBytes(2).toString('hex').toUpperCase();
+  return `TF-${fallbackHex}`;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+function hasUnsafeObjectKey(value: unknown, depth = 0): boolean {
+  if (depth > 4) return true;
+  if (Array.isArray(value)) {
+    return value.some((item) => hasUnsafeObjectKey(item, depth + 1));
+  }
+  if (value && typeof value === 'object') {
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (UNSAFE_KEYS.has(k) || hasUnsafeObjectKey(v, depth + 1)) return true;
+    }
+  }
+  return false;
+}
+
+function cleanText(input: unknown, fallback: string, maxLen: number): string {
+  if (typeof input !== 'string') return fallback;
+  const trimmed = input
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .replace(/[^a-zA-Z0-9 _-]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+  if (trimmed.length === 0) return fallback;
+  const lower = trimmed.toLowerCase();
+  if (BLOCKED_TERMS.some((term) => lower.includes(term))) return fallback;
+  return trimmed;
+}
+
+function verifyDecodedSquadPayload(rawSquad: string, expectedGame: ArenaGame): boolean {
+  if (!SQUAD_CODE_RE.test(rawSquad)) return false;
+  const prefix = rawSquad.slice(0, 3);
+  if (expectedGame === 'crown-hex' && prefix !== 'CH1') return false;
+  if (expectedGame === 'banner-clash' && prefix !== 'BC1') return false;
+  try {
+    const decoded = Buffer.from(rawSquad.slice(4), 'base64').toString('utf8');
+    if (!decoded || decoded.length > 3500) return false;
+    const parsed: unknown = JSON.parse(decoded);
+    if (!Array.isArray(parsed) || parsed.length === 0 || parsed.length > 8) return false;
+    if (hasUnsafeObjectKey(parsed)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function startServer() {
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+  app.use(express.json({ limit: '24kb', strict: true }));
+
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    if (isProduction) {
+      res.setHeader(
+        'Content-Security-Policy',
+        [
+          "default-src 'self'",
+          "script-src 'self'",
+          "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+          "font-src 'self' https://fonts.gstatic.com data:",
+          "img-src 'self' data: blob:",
+          "connect-src 'self'",
+          "object-src 'none'",
+          "base-uri 'self'",
+          "form-action 'self'",
+        ].join('; ')
+      );
+    }
+    next();
+  });
+
+  app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+    if (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') {
+      if (!isPlainObject(req.body)) {
+        res.status(400).json({ error: 'Request body must be a JSON object.' });
+        return;
+      }
+      if (hasUnsafeObjectKey(req.body)) {
+        res.status(400).json({ error: 'Unsafe field detected in request payload.' });
+        return;
+      }
+    }
+    next();
+  });
+
+  const readLimiter = createRateLimiter('read', 120, 60_000);
+  const createRoomLimiter = createRateLimiter('create_room', 20, 60_000);
+  const squadPostLimiter = createRateLimiter('squad_post', 45, 60_000);
+
+  app.get('/api/health', readLimiter, (_req: Request, res: Response) => {
+    pruneRooms();
+    res.json({
+      status: 'ok',
+      app: 'twinforge-arena',
+      activeRooms: rooms.size,
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.get('/api/security-status', readLimiter, (_req: Request, res: Response) => {
+    res.json({
+      status: 'protected',
+      safeguards: {
+        rateLimiting: true,
+        strictInputValidation: true,
+        squadFormatVerification: true,
+        contentSecurityHeaders: true,
+        cryptographicRoomCodes: true,
+        zeroExternalTrackers: true,
+      },
+      roomTtlHours: Math.round(ROOM_TTL_MS / 3600000),
+      maxRooms: MAX_ROOMS,
+    });
+  });
+
+  app.post('/api/rooms', createRoomLimiter, (req: Request, res: Response) => {
+    pruneRooms();
+    const gameRaw = req.body.game;
+    const game: ArenaGame = gameRaw === 'banner-clash' ? 'banner-clash' : 'crown-hex';
+    const partnerRaw = req.body.partnerMode;
+    const partnerMode: StoredRoom['partnerMode'] =
+      partnerRaw === 'local-friend' || partnerRaw === 'online-pending'
+        ? partnerRaw
+        : 'ai-ally';
+    const hostName = cleanText(req.body.hostName, 'Host Player', 20);
+    const code = makeRoomCode();
+    const now = Date.now();
+    const room: StoredRoom = {
+      code,
+      hostName,
+      game,
+      partnerMode,
+      createdAt: now,
+      updatedAt: now,
+      squadCode: null,
+      squadAuthor: null,
+      guestName: null,
+      guestSquadCode: null,
+      guestSquadAuthor: null,
+    };
+    rooms.set(code, room);
+    res.status(201).json(room);
+  });
+
+  app.post('/api/rooms/:code/join', squadPostLimiter, (req: Request, res: Response) => {
+    pruneRooms();
+    const code = String(req.params.code || '').trim().toUpperCase();
+    if (!ROOM_CODE_RE.test(code)) {
+      res.status(400).json({ error: 'Invalid room code format.' });
+      return;
+    }
+    const room = rooms.get(code);
+    if (!room) {
+      res.status(404).json({ error: 'Room not found or expired.' });
+      return;
+    }
+    const guestName = cleanText(req.body.guestName, 'Challenger Friend', 20);
+    room.guestName = guestName;
+    room.updatedAt = Date.now();
+    res.json({ ok: true, code: room.code, hostName: room.hostName, guestName: room.guestName, game: room.game });
+  });
+
+  app.post('/api/rooms/:code/guest-squad', squadPostLimiter, (req: Request, res: Response) => {
+    pruneRooms();
+    const code = String(req.params.code || '').trim().toUpperCase();
+    if (!ROOM_CODE_RE.test(code)) {
+      res.status(400).json({ error: 'Invalid room code format.' });
+      return;
+    }
+    const room = rooms.get(code);
+    if (!room) {
+      res.status(404).json({ error: 'Room not found or expired.' });
+      return;
+    }
+    const rawSquad = typeof req.body.squadCode === 'string' ? req.body.squadCode.trim() : '';
+    if (!verifyDecodedSquadPayload(rawSquad, room.game)) {
+      res.status(400).json({ error: 'Invalid or mismatched squad code for this arena.' });
+      return;
+    }
+    room.guestSquadCode = rawSquad;
+    room.guestSquadAuthor = cleanText(req.body.author, room.guestName || 'Friend', 20);
+    room.updatedAt = Date.now();
+    res.json({ ok: true, code: room.code, guestSquadAuthor: room.guestSquadAuthor });
+  });
+
+  app.get('/api/rooms/:code', readLimiter, (req: Request, res: Response) => {
+    pruneRooms();
+    const code = String(req.params.code || '').trim().toUpperCase();
+    if (!ROOM_CODE_RE.test(code)) {
+      res.status(400).json({ error: 'Invalid room code format.' });
+      return;
+    }
+    const room = rooms.get(code);
+    if (!room) {
+      res.status(404).json({ error: 'Room not found or expired.' });
+      return;
+    }
+    res.json(room);
+  });
+
+  app.post('/api/rooms/:code/squad', squadPostLimiter, (req: Request, res: Response) => {
+    pruneRooms();
+    const code = String(req.params.code || '').trim().toUpperCase();
+    if (!ROOM_CODE_RE.test(code)) {
+      res.status(400).json({ error: 'Invalid room code format.' });
+      return;
+    }
+    const room = rooms.get(code);
+    if (!room) {
+      res.status(404).json({ error: 'Room not found or expired.' });
+      return;
+    }
+    const rawSquad = typeof req.body.squadCode === 'string' ? req.body.squadCode.trim() : '';
+    if (!verifyDecodedSquadPayload(rawSquad, room.game)) {
+      res.status(400).json({ error: 'Invalid or mismatched squad code for this arena.' });
+      return;
+    }
+    room.squadCode = rawSquad;
+    room.squadAuthor = cleanText(req.body.author, 'Challenger', 20);
+    room.updatedAt = Date.now();
+    res.json({ ok: true, code: room.code, author: room.squadAuthor });
+  });
+
+  app.get('/api/rooms/:code/squad', readLimiter, (req: Request, res: Response) => {
+    pruneRooms();
+    const code = String(req.params.code || '').trim().toUpperCase();
+    if (!ROOM_CODE_RE.test(code)) {
+      res.status(400).json({ error: 'Invalid room code format.' });
+      return;
+    }
+    const room = rooms.get(code);
+    if (!room || !room.squadCode) {
+      res.status(404).json({ error: 'No squad posted in this room yet.' });
+      return;
+    }
+    res.json({
+      code: room.code,
+      game: room.game,
+      author: room.squadAuthor,
+      squadCode: room.squadCode,
+    });
+  });
+
+  app.use('/api/*', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  const httpServer = http.createServer(app);
+
+  if (!isProduction) {
+    const { createServer: createViteServer } = await import('vite');
+    const enableHmr = process.env.ENABLE_HMR === 'true' && process.env.DISABLE_HMR !== 'true';
+    if (!enableHmr) {
+      // Vite 8 still emits a port-24678 WebSocket connection from /@vite/client
+      // even when hmr/ws are false in middleware mode. Serve a minimal shim
+      // that preserves CSS injection and React Refresh helpers without a socket.
+      app.get('/@vite/client', (_req: Request, res: Response) => {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        res.setHeader('Pragma', 'no-cache');
+        res.type('application/javascript').send(`
+const sheets = new Map();
+export function updateStyle(id, content) {
+  let style = sheets.get(id);
+  if (!style) {
+    style = document.createElement('style');
+    style.setAttribute('type', 'text/css');
+    style.setAttribute('data-vite-dev-id', id);
+    style.textContent = content;
+    document.head.appendChild(style);
+    sheets.set(id, style);
+  } else {
+    style.textContent = content;
+  }
+}
+export function removeStyle(id) {
+  const style = sheets.get(id);
+  if (style) {
+    style.remove();
+    sheets.delete(id);
+  }
+}
+export function createHotContext() {
+  return {
+    data: {},
+    accept() {},
+    acceptExports() {},
+    dispose() {},
+    prune() {},
+    invalidate() {},
+    on() {},
+    off() {},
+    send() {},
+  };
+}
+export function injectQuery(url, queryToInject) {
+  if (!url.startsWith('.') && !url.startsWith('/')) return url;
+  const pathname = url.replace(/[?#].*$/, '');
+  const hashIdx = url.indexOf('#');
+  const qIdx = url.indexOf('?');
+  const search = qIdx === -1 ? '' : url.slice(qIdx + 1, hashIdx === -1 ? undefined : hashIdx);
+  const hash = hashIdx === -1 ? '' : url.slice(hashIdx);
+  return pathname + '?' + queryToInject + (search ? '&' + search : '') + hash;
+}
+export class ErrorOverlay extends HTMLElement {}
+`);
+      });
+    }
+    const vite = await createViteServer({
+      server: {
+        middlewareMode: true,
+        hmr: enableHmr ? { server: httpServer } : false,
+        ws: enableHmr ? undefined : false,
+      },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(__dirname, fs.existsSync(path.resolve(__dirname, 'index.html')) ? '.' : 'dist');
+    const indexHtml = path.resolve(distDir, 'index.html');
+    app.use(express.static(distDir));
+    app.get('*', (req: Request, res: Response) => {
+      let decodedPath = req.path;
+      try {
+        decodedPath = decodeURIComponent(req.path);
+      } catch {
+        res.status(400).send('Invalid request path.');
+        return;
+      }
+      if (decodedPath.includes('\0')) {
+        res.status(400).send('Invalid request path.');
+        return;
+      }
+      const requested = path.resolve(distDir, '.' + decodedPath);
+      if (requested.startsWith(distDir + path.sep) && fs.existsSync(requested) && fs.statSync(requested).isFile()) {
+        res.sendFile(requested);
+        return;
+      }
+      res.sendFile(indexHtml);
+    });
+  }
+
+  app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+    if (err instanceof SyntaxError && 'body' in err) {
+      res.status(400).json({ error: 'Invalid JSON payload.' });
+      return;
+    }
+    res.status(500).json({ error: 'Internal server error.' });
+  });
+
+  httpServer.listen(PORT, '0.0.0.0', () => {
+    console.log(`Twinforge Arena listening on http://localhost:${PORT}`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});
