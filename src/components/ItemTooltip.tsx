@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, Sparkles } from 'lucide-react';
-import { ITEMS, RELIC_ITEMS } from '../games/crownHex/data';
+import { ITEMS, MAX_ITEM_STAR, RELIC_ITEMS, getItemStarMultiplier } from '../games/crownHex/data';
 import { ItemId } from '../games/crownHex/types';
 import { RARITY_MARKERS } from '../lib/preferences';
 import { usePlayer } from '../context/PlayerContext';
@@ -9,24 +9,27 @@ import { ItemIcon } from './UnitArt';
 
 interface ItemTooltipProps {
   itemId: ItemId;
+  itemStar?: number;
   compareItemId?: ItemId | null;
+  compareItemStar?: number;
   contextLabel?: string;
   children: React.ReactNode;
 }
 
-function getNumericStats(id: ItemId): Record<string, number> {
+function getNumericStats(id: ItemId, itemStar = 1): Record<string, number> {
   const it = ITEMS[id];
   if (!it) return {};
+  const mult = getItemStarMultiplier(itemStar);
   return {
-    AD: it.stats.ad ?? 0,
-    HP: it.stats.hp ?? 0,
-    Armor: it.stats.armor ?? 0,
-    AS: Math.round((it.stats.as ?? 0) * 100),
-    SP: Math.round((it.stats.sp ?? 0) * 100),
-    Crit: Math.round((it.stats.crit ?? 0) * 100),
-    Lifesteal: Math.round((it.stats.lifesteal ?? 0) * 100),
-    Thorns: it.stats.thorns ?? 0,
-    Mana: it.stats.startMana ?? 0,
+    AD: Math.round((it.stats.ad ?? 0) * mult),
+    HP: Math.round((it.stats.hp ?? 0) * mult),
+    Armor: Math.round((it.stats.armor ?? 0) * mult),
+    AS: Math.round((it.stats.as ?? 0) * mult * 100),
+    SP: Math.round((it.stats.sp ?? 0) * mult * 100),
+    Crit: Math.round((it.stats.crit ?? 0) * (1 + (mult - 1) * 0.45) * 100),
+    Lifesteal: Math.round((it.stats.lifesteal ?? 0) * (1 + (mult - 1) * 0.35) * 100),
+    Thorns: Math.round((it.stats.thorns ?? 0) * mult),
+    Mana: Math.round((it.stats.startMana ?? 0) * (1 + (mult - 1) * 0.4)),
   };
 }
 
@@ -45,7 +48,9 @@ function getRarity(id: ItemId) {
 
 export const ItemTooltip: React.FC<ItemTooltipProps> = ({
   itemId,
+  itemStar = 1,
   compareItemId,
+  compareItemStar = 1,
   contextLabel,
   children,
 }) => {
@@ -57,8 +62,13 @@ export const ItemTooltip: React.FC<ItemTooltipProps> = ({
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
 
+  const safeStar = Math.max(1, Math.min(MAX_ITEM_STAR, Math.round(itemStar)));
+  const safeCompStar = Math.max(1, Math.min(MAX_ITEM_STAR, Math.round(compareItemStar)));
   const item = ITEMS[itemId];
-  const compareItem = compareItemId && compareItemId !== itemId ? ITEMS[compareItemId] : null;
+  const compareItem =
+    compareItemId && (compareItemId !== itemId || safeCompStar !== safeStar)
+      ? ITEMS[compareItemId]
+      : null;
 
   const scheduleOpen = () => {
     if (!preferences.showTooltips) return;
@@ -98,13 +108,14 @@ export const ItemTooltip: React.FC<ItemTooltipProps> = ({
       top = Math.min(window.innerHeight - pRect.height - pad, tRect.bottom + 10);
     }
     setPos({ top, left });
-  }, [open, itemId, compareItemId]);
+  }, [open, itemId, safeStar, compareItemId, safeCompStar]);
 
   if (!item || !preferences.showTooltips) return <>{children}</>;
 
   const rarity = getRarity(itemId);
-  const stats = getNumericStats(itemId);
-  const compStats = compareItem ? getNumericStats(compareItem.id) : null;
+  const mult = getItemStarMultiplier(safeStar);
+  const stats = getNumericStats(itemId, safeStar);
+  const compStats = compareItem ? getNumericStats(compareItem.id, safeCompStar) : null;
   const upgrades = item.isComponent ? getUpgradesFrom(itemId).slice(0, 4) : [];
   const showShape = preferences.visual.nonColorMarkers;
   const isFav = preferences.qol.favoriteItems.includes(itemId);
@@ -147,6 +158,11 @@ export const ItemTooltip: React.FC<ItemTooltipProps> = ({
                   <span className="text-sm font-bold text-[#F2EEE4] truncate">
                     {isFav ? '★ ' : ''}
                     {item.name}
+                    {safeStar > 1 && (
+                      <span className="ml-1.5 font-mono text-[11px] font-bold text-[#FFCB63]">
+                        ★{safeStar}
+                      </span>
+                    )}
                   </span>
                   <span className="font-mono text-[10px] text-[#9BA8C7] shrink-0">
                     iLvl {rarity.ilvl}
@@ -157,6 +173,11 @@ export const ItemTooltip: React.FC<ItemTooltipProps> = ({
                     {showShape ? `${rarity.shape} ` : ''}
                     {rarity.label}
                   </span>
+                  {safeStar > 1 && (
+                    <span className="font-mono text-[10px] text-[#7CECC2]">
+                      ×{mult.toFixed(2).replace(/\.00$/, '')} tempered
+                    </span>
+                  )}
                   {isLocked && <span className="text-[#F5B742]">[LOCKED]</span>}
                   {contextLabel && <span className="text-[#9BA8C7]">· {contextLabel}</span>}
                 </div>

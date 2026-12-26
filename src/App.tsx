@@ -2,11 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Cloud,
   CloudOff,
-  Crown,
   Eye,
   HelpCircle,
   Search,
-  ShieldCheck,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -218,30 +216,30 @@ export default function App() {
   };
 
   return (
-    <div className="a11y-visual-filter relative min-h-screen bg-[#0B0E1A] text-[#F2EEE4] flex flex-col overflow-x-hidden">
-      {/* Atmospheric twilight-forge backdrop */}
+    <div className="a11y-visual-filter relative min-h-screen bg-[#101318] text-[#F5F1E8] flex flex-col overflow-x-hidden">
+      {/* Atmospheric warm candlelit guildhall tabletop backdrop */}
       <div className="fixed inset-0 pointer-events-none z-0 decorative-only">
         <img
           src={ASSETS.forgeLobbyBg}
           alt=""
           referrerPolicy="no-referrer"
-          className="w-full h-full object-cover opacity-[0.24] scale-105"
+          className="w-full h-full object-cover opacity-[0.34] scale-[1.03]"
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#090C16]/76 via-[#0C1020]/74 to-[#080A14]/94" />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#0E1116]/70 via-[#11151C]/68 to-[#0B0D12]/90" />
         <div className="absolute inset-0 retro-glass-overlay" />
       </div>
 
       {/* Compact Single-Row Top Bar (fits all essential nav without scrolling) */}
-      <header className="sticky top-0 z-40 bg-[#0D1120]/92 backdrop-blur-md border-b border-[#F5B742]/20 shadow-[0_6px_24px_rgba(0,0,0,0.4)]">
+      <header className="sticky top-0 z-40 bg-[#12161F]/92 backdrop-blur-md border-b border-[#E7B04B]/25 shadow-[0_6px_24px_rgba(0,0,0,0.42)]">
         <div className="max-w-[1440px] mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-3">
           <button
             onClick={() => navigate('lobby')}
-            className="font-display text-xl sm:text-2xl font-bold tracking-wide text-[#F2EEE4] hover:text-[#FFCB63] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="font-display text-lg sm:text-xl font-bold tracking-wide text-[#F5F1E8] hover:text-[#F4C86A] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             Twinforge Arena
           </button>
 
-          <nav className="hidden lg:flex items-center gap-3.5 text-[13px] font-medium" aria-label="Main navigation">
+          <nav className="hidden lg:flex items-center gap-4 text-[13px] font-medium" aria-label="Main navigation">
             {NAV_ITEMS.map((item) => (
               <button
                 key={item.id}
@@ -249,8 +247,8 @@ export default function App() {
                 aria-current={view === item.id ? 'page' : undefined}
                 className={`whitespace-nowrap shrink-0 pb-0.5 transition-colors cursor-pointer ${
                   view === item.id
-                    ? 'text-[#F5B742] border-b-2 border-[#F5B742]'
-                    : 'text-[#9BA8C7] hover:text-[#F2EEE4]'
+                    ? 'text-[#E7B04B] border-b-2 border-[#E7B04B]'
+                    : 'text-[#A8B1C2] hover:text-[#F5F1E8]'
                 }`}
               >
                 {item.label}
@@ -261,46 +259,35 @@ export default function App() {
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               onClick={() => { sfx.click(); setShowSearchModal(true); }}
-              className="px-2 py-1.5 rounded-lg bg-[#141A2E] border border-[#2C375E] hover:border-[#F5B742]/55 text-xs font-medium text-[#F2EEE4] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+              className="p-2 rounded-lg bg-[#181D26] border border-[#343E4F] hover:border-[#E7B04B]/60 text-xs font-medium text-[#F5F1E8] inline-flex items-center justify-center shrink-0 cursor-pointer"
               title={`Global Search (${formatKeyLabel(preferences.motor.keybinds.openSearch)} or Ctrl+K)`}
               aria-label="Open global search"
             >
-              <Search size={13} className="text-[#F5B742]" />
-              <span className="hidden xl:inline">Search</span>
-            </button>
-            <button
-              onClick={() => { sfx.click(); setShowIntroSplash(true); }}
-              className="px-2 py-1.5 rounded-lg bg-[#F5B742]/15 border border-[#F5B742]/40 hover:bg-[#F5B742]/25 text-xs font-semibold text-[#F5B742] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-              title="Open Welcome & Intro Screen"
-              aria-label="Open Welcome Screen"
-            >
-              <Crown size={13} />
-              <span className="hidden md:inline">Intro</span>
+              <Search size={14} className="text-[#E7B04B]" />
             </button>
             <button
               onClick={() => { sfx.click(); setShowOnboarding(true); }}
-              className="px-2 py-1.5 rounded-lg bg-[#141A2E] border border-[#2C375E] hover:border-[#F5B742]/55 text-xs font-medium text-[#F2EEE4] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-              title="New Player Guide & Board Tutorial"
-              aria-label="Open New Player Guide"
+              className="px-2.5 py-1.5 rounded-lg bg-[#181D26] border border-[#343E4F] hover:border-[#E7B04B]/60 text-xs font-medium text-[#F5F1E8] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+              title="How to Play & Interactive Board Tutorial"
+              aria-label="Open How to Play Guide"
             >
-              <HelpCircle size={13} className="text-[#F5B742]" />
-              <span className="hidden md:inline">Guide</span>
+              <HelpCircle size={13} className="text-[#E7B04B]" />
+              <span className="hidden md:inline">How to Play</span>
             </button>
             <button
               onClick={() => { sfx.click(); setAccountModalTab('access'); }}
-              className="px-2 py-1.5 rounded-lg bg-[#141A2E] border border-[#2C375E] hover:border-[#5BA4F5]/60 text-xs font-medium text-[#F2EEE4] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-              title="Accessibility: Color Vision, Visual, Audio Captions, Keybinds & Cognitive"
+              className="p-2 rounded-lg bg-[#181D26] border border-[#343E4F] hover:border-[#5BA4F5]/60 text-xs font-medium text-[#F5F1E8] inline-flex items-center justify-center shrink-0 cursor-pointer"
+              title="Accessibility & Display Comfort"
               aria-label="Open Accessibility settings"
             >
-              <Eye size={13} className="text-[#5BA4F5]" />
-              <span className="hidden md:inline">Access</span>
+              <Eye size={14} className="text-[#5BA4F5]" />
             </button>
             <button
               onClick={() => { sfx.click(); setAccountModalTab('account'); }}
               className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                 user
                   ? 'bg-[#36D399]/14 border-[#36D399]/45 text-[#7CECC2]'
-                  : 'bg-[#F5B742]/16 border-[#F5B742]/50 text-[#FFCB63]'
+                  : 'bg-[#E7B04B]/16 border-[#E7B04B]/50 text-[#F4C86A]'
               }`}
               title={user ? `Cloud Sync: ${sync.state}` : 'Sign in for permanent cloud saves'}
             >
@@ -308,21 +295,13 @@ export default function App() {
               <span>{user ? `Lv ${progression.level}` : 'Sign In'}</span>
             </button>
             <button
-              onClick={() => { sfx.click(); setShowSafetyModal(true); }}
-              className="p-1.5 rounded-lg bg-[#141A2E] border border-[#2C375E] hover:border-[#36D399]/60 text-[#36D399] shrink-0 cursor-pointer"
-              title="Safety & Integrity Shield"
-              aria-label="Open Safety and Integrity Shield"
-            >
-              <ShieldCheck size={14} />
-            </button>
-            <button
               onClick={toggleMute}
-              className="p-1.5 rounded-lg bg-[#141A2E] border border-[#2C375E] hover:border-[#F5B742]/55 text-[#F2EEE4] shrink-0 cursor-pointer"
+              className="p-2 rounded-lg bg-[#181D26] border border-[#343E4F] hover:border-[#E7B04B]/55 text-[#F5F1E8] shrink-0 cursor-pointer"
               title={muted ? 'Unmute audio' : 'Mute audio'}
               aria-label={muted ? 'Unmute audio' : 'Mute audio'}
               aria-pressed={muted}
             >
-              {muted ? <VolumeX size={14} className="text-[#9BA8C7]" /> : <Volume2 size={14} className="text-[#F5B742]" />}
+              {muted ? <VolumeX size={14} className="text-[#A8B1C2]" /> : <Volume2 size={14} className="text-[#E7B04B]" />}
             </button>
           </div>
         </div>
@@ -381,23 +360,9 @@ export default function App() {
               sfx.click();
               setShowCoopModal(true);
             }}
-            onOpenSafety={() => {
-              sfx.click();
-              setShowSafetyModal(true);
-            }}
-            onOpenProgression={() => navigate('progression')}
-            onOpenAccount={() => {
-              sfx.click();
-              setAccountModalTab('account');
-            }}
-            onOpenGuide={() => {
-              sfx.click();
-              setShowOnboarding(true);
-            }}
             onResumeLatest={() => {
               if (latestSave) handleLoadSlot(latestSave);
             }}
-            onOpenCodex={() => navigate('codex')}
           />
         )}
 

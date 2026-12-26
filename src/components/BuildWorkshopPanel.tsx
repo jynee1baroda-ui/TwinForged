@@ -12,11 +12,15 @@ import {
   Wand2,
 } from 'lucide-react';
 import {
+  AUGMENTS,
   BOARD_SIZE,
   CHAMPIONS,
   CHAMP_BY_ID,
   CRAFTED_ITEMS,
   ITEMS,
+  MAX_BOARD_SLOTS,
+  MAX_ITEM_STAR,
+  MAX_UNIT_ITEMS,
   RELIC_ITEMS,
   TRAITS,
   computeAuthoritativeUnitStats,
@@ -24,7 +28,7 @@ import {
   getTraitTierIndex,
 } from '../games/crownHex/data';
 import { initCombat, stepCombat } from '../games/crownHex/combat';
-import { ItemId, OwnedUnit, TraitId } from '../games/crownHex/types';
+import { ItemId, OwnedUnit, StarRank, TraitId } from '../games/crownHex/types';
 import {
   AI_ARCHETYPES,
   AI_ARCHETYPE_BY_ID,
@@ -96,7 +100,15 @@ export const BuildWorkshopPanel: React.FC = () => {
   const [blueprints, setBlueprints] = useState<WorkshopBlueprint[]>(() => loadBlueprints());
   const [blueprintName, setBlueprintName] = useState<string>('');
   const [compareIds, setCompareIds] = useState<[string, string] | null>(null);
+  const [selectedBoons, setSelectedBoons] = useState<string[]>([]);
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  const toggleBoon = (id: string) => {
+    sfx.click();
+    setSelectedBoons((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
 
   const selectedUnit = useMemo(
     () => squad.find((u) => u.uid === selectedUid) ?? squad[0] ?? null,
@@ -121,9 +133,9 @@ export const BuildWorkshopPanel: React.FC = () => {
   };
 
   const addHeroToSquad = (defId: string) => {
-    if (squad.length >= 8) {
+    if (squad.length >= MAX_BOARD_SLOTS) {
       sfx.error();
-      flash('Max 8 champions per Build Workshop squad.');
+      flash(`Max ${MAX_BOARD_SLOTS} champions per Build Workshop squad.`);
       return;
     }
     const def = CHAMP_BY_ID[defId];
@@ -148,6 +160,7 @@ export const BuildWorkshopPanel: React.FC = () => {
       defId,
       star: 2,
       items: [],
+      itemStars: [],
       boardPos: chosen,
       benchSlot: null,
     };
@@ -162,7 +175,7 @@ export const BuildWorkshopPanel: React.FC = () => {
     if (selectedUid === uid) setSelectedUid(null);
   };
 
-  const setUnitStar = (uid: string, star: 1 | 2 | 3) => {
+  const setUnitStar = (uid: string, star: StarRank) => {
     sfx.click();
     setSquad((prev) => prev.map((u) => (u.uid === uid ? { ...u, star } : u)));
   };
@@ -170,24 +183,56 @@ export const BuildWorkshopPanel: React.FC = () => {
   const toggleEquipItem = (uid: string, itemId: ItemId) => {
     const unit = squad.find((u) => u.uid === uid);
     if (!unit) return;
-    if (unit.items.includes(itemId)) {
+    const existingIdx = unit.items.indexOf(itemId);
+    if (existingIdx >= 0) {
       sfx.click();
       setSquad((prev) =>
-        prev.map((u) =>
-          u.uid === uid ? { ...u, items: u.items.filter((x, i) => i !== u.items.indexOf(itemId)) } : u
-        )
+        prev.map((u) => {
+          if (u.uid !== uid) return u;
+          const idx = u.items.indexOf(itemId);
+          if (idx < 0) return u;
+          const nextStars = [...(u.itemStars ?? u.items.map(() => 1))];
+          nextStars.splice(idx, 1);
+          return {
+            ...u,
+            items: u.items.filter((_, i) => i !== idx),
+            itemStars: nextStars,
+          };
+        })
       );
       return;
     }
-    if (unit.items.length >= 4) {
+    if (unit.items.length >= MAX_UNIT_ITEMS) {
       sfx.error();
-      flash('Each champion can test up to 4 forged items or Vault Relics.');
+      flash(`Each champion can hold up to ${MAX_UNIT_ITEMS} forged items or Vault Relics.`);
       return;
     }
     if (RELIC_ITEMS.includes(itemId)) sfx.relic();
     else sfx.buy();
     setSquad((prev) =>
-      prev.map((u) => (u.uid === uid ? { ...u, items: [...u.items, itemId] } : u))
+      prev.map((u) =>
+        u.uid === uid
+          ? {
+              ...u,
+              items: [...u.items, itemId],
+              itemStars: [...(u.itemStars ?? u.items.map(() => 1)), 1],
+            }
+          : u
+      )
+    );
+  };
+
+  const cycleItemStar = (uid: string, itemIdx: number) => {
+    sfx.click();
+    setSquad((prev) =>
+      prev.map((u) => {
+        if (u.uid !== uid) return u;
+        const stars = [...(u.itemStars ?? u.items.map(() => 1))];
+        while (stars.length < u.items.length) stars.push(1);
+        const cur = stars[itemIdx] ?? 1;
+        stars[itemIdx] = cur >= MAX_ITEM_STAR ? 1 : cur + 1;
+        return { ...u, itemStars: stars };
+      })
     );
   };
 
@@ -216,9 +261,29 @@ export const BuildWorkshopPanel: React.FC = () => {
     const front = squad.filter((u) => (CHAMP_BY_ID[u.defId]?.range ?? 1) === 1);
     const back = squad.filter((u) => (CHAMP_BY_ID[u.defId]?.range ?? 1) > 1);
     const cols = [2, 3, 1, 4, 0, 5];
+    const used = new Set<string>();
     const nextPositions = new Map<string, { row: number; col: number }>();
-    front.forEach((u, i) => nextPositions.set(u.uid, { row: i < 6 ? 3 : 4, col: cols[i % 6] }));
-    back.forEach((u, i) => nextPositions.set(u.uid, { row: i < 6 ? 5 : 4, col: cols[i % 6] }));
+
+    const placeGroup = (group: OwnedUnit[], rowOrder: number[]) => {
+      for (const u of group) {
+        let placed = false;
+        for (const r of rowOrder) {
+          for (const c of cols) {
+            const key = `${r},${c}`;
+            if (!used.has(key)) {
+              used.add(key);
+              nextPositions.set(u.uid, { row: r, col: c });
+              placed = true;
+              break;
+            }
+          }
+          if (placed) break;
+        }
+      }
+    };
+
+    placeGroup(front, [3, 4, 5]);
+    placeGroup(back, [5, 4, 3]);
     sfx.merge();
     setSquad((prev) => prev.map((u) => ({ ...u, boardPos: nextPositions.get(u.uid) ?? u.boardPos })));
     flash('Auto-arranged frontline tanks (Row 4) & ranged carries (Rows 5–6).');
@@ -234,13 +299,13 @@ export const BuildWorkshopPanel: React.FC = () => {
     let wins = 0;
     let totalDur = 0;
     let totalDmg = 0;
-    let lastSnap = initCombat(squad, enemyPreview, [], [], false);
+    let lastSnap = initCombat(squad, enemyPreview, selectedBoons, [], false);
 
     for (let i = 0; i < trials; i++) {
       const eArmy = generateArchetypeArmy(targetArchetype, simRound, squad);
       const tA = getActiveTraitCounts(squad);
       const tB = getActiveTraitCounts(eArmy);
-      let snap = initCombat(squad, eArmy, [], [], false);
+      let snap = initCombat(squad, eArmy, selectedBoons, [], false);
       let guard = 0;
       while (!snap.winner && guard < 220) {
         snap = stepCombat(snap, 0.25, tA, tB).snapshot;
@@ -299,7 +364,14 @@ export const BuildWorkshopPanel: React.FC = () => {
   };
 
   const selectedStats = selectedUnit
-    ? computeAuthoritativeUnitStats(selectedUnit.defId, selectedUnit.star, selectedUnit.items, traitCounts)
+    ? computeAuthoritativeUnitStats(
+        selectedUnit.defId,
+        selectedUnit.star,
+        selectedUnit.items,
+        traitCounts,
+        selectedBoons,
+        selectedUnit.itemStars
+      )
     : null;
   const selectedInsight = selectedUnit ? getUnitStrategicInsight(selectedUnit.defId) : null;
   const selectedGearCombo = selectedUnit ? getEquipmentSetInteraction(selectedUnit.items) : null;
@@ -307,7 +379,9 @@ export const BuildWorkshopPanel: React.FC = () => {
   const summarizeBlueprint = (bp: WorkshopBlueprint) => {
     const tc = getActiveTraitCounts(bp.units);
     const activeSyn = (Object.keys(TRAITS) as TraitId[]).filter((t) => getTraitTierIndex(t, tc[t]) >= 0).length;
-    const stats = bp.units.map((u) => computeAuthoritativeUnitStats(u.defId, u.star, u.items, tc));
+    const stats = bp.units.map((u) =>
+      computeAuthoritativeUnitStats(u.defId, u.star, u.items, tc, selectedBoons, u.itemStars)
+    );
     const totalHp = stats.reduce((s, x) => s + x.maxHp, 0);
     const totalDps = Math.round(stats.reduce((s, x) => s + x.ad * x.as, 0));
     return { activeSyn, totalHp, totalDps };
@@ -326,7 +400,7 @@ export const BuildWorkshopPanel: React.FC = () => {
             Build Workshop &amp; Archetype Simulator
           </h2>
           <p className="text-xs text-[#9BA8C7] max-w-2xl">
-            Draft custom squads (★1–★3), freely equip any forged Artifact or Vault Relic, test positioning on the 6×6 grid, inspect exact combat-parity stats, and simulate directly against any AI Archetype.
+            Draft full 18-hero squads (★1–★5), equip up to {MAX_UNIT_ITEMS} Artifacts or Vault Relics tempered to ★5, test positioning on the 6×6 grid, and simulate up to Ladder Round 20.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -367,7 +441,7 @@ export const BuildWorkshopPanel: React.FC = () => {
           <div>
             <div className="flex items-center justify-between mb-2">
               <h3 className="text-xs font-bold uppercase tracking-wider text-[#F5B742]">
-                1. Add Champions ({squad.length}/8)
+                1. Add Champions ({squad.length}/{MAX_BOARD_SLOTS})
               </h3>
             </div>
             <div className="grid grid-cols-2 gap-1.5 max-h-60 overflow-y-auto pr-1">
@@ -400,7 +474,7 @@ export const BuildWorkshopPanel: React.FC = () => {
                 2. Equip Artifacts &amp; Vault Relics
               </h3>
               <span className="text-[10px] text-[#9BA8C7]">
-                {selectedUnit ? `${CHAMP_BY_ID[selectedUnit.defId]?.name} (${selectedUnit.items.length}/4)` : 'Select unit'}
+                {selectedUnit ? `${CHAMP_BY_ID[selectedUnit.defId]?.name} (${selectedUnit.items.length}/${MAX_UNIT_ITEMS})` : 'Select unit'}
               </span>
             </div>
             <div className="grid grid-cols-2 gap-1.5 max-h-56 overflow-y-auto pr-1">
@@ -492,7 +566,7 @@ export const BuildWorkshopPanel: React.FC = () => {
                         className="text-[8px] font-mono font-bold leading-none mt-0.5"
                         style={{ color: isEnemySide ? '#FFA8A4' : '#FFCB63' }}
                       >
-                        {'★'.repeat(unit.star)}
+                        {unit.star >= 4 ? `★${unit.star}` : '★'.repeat(unit.star)}
                       </span>
                       {unit.items.length > 0 && (
                         <span className="absolute top-0.5 right-0.5 text-[8px] font-mono text-[#7CE8FF]">
@@ -570,13 +644,13 @@ export const BuildWorkshopPanel: React.FC = () => {
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-1">
-                  {([1, 2, 3] as const).map((s) => (
+                <div className="flex items-center gap-1 flex-wrap justify-end">
+                  {([1, 2, 3, 4, 5] as const).map((s) => (
                     <button
                       key={s}
                       type="button"
                       onClick={() => setUnitStar(selectedUnit.uid, s)}
-                      className={`px-2 py-1 rounded-lg text-[10px] font-mono font-bold border cursor-pointer ${
+                      className={`px-1.5 py-1 rounded-lg text-[10px] font-mono font-bold border cursor-pointer ${
                         selectedUnit.star === s
                           ? 'bg-[#F5B742] text-[#0B0E1A] border-[#F5B742]'
                           : 'bg-[#0B0E1A] text-[#C5CEE3] border-white/15'
@@ -620,6 +694,35 @@ export const BuildWorkshopPanel: React.FC = () => {
                 </div>
               </div>
 
+              {selectedUnit.items.length > 0 && (
+                <div className="space-y-1">
+                  <div className="text-[10px] text-[#9BA8C7] flex items-center justify-between">
+                    <span>Equipped Gear ({selectedUnit.items.length}/{MAX_UNIT_ITEMS})</span>
+                    <span className="text-[#FFCB63]">Click ★ to temper (★1–★{MAX_ITEM_STAR})</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedUnit.items.map((itId, idx) => {
+                      const it = ITEMS[itId];
+                      if (!it) return null;
+                      const iStar = Math.max(1, Math.min(5, Math.round(selectedUnit.itemStars?.[idx] ?? 1)));
+                      return (
+                        <button
+                          key={`${itId}_${idx}`}
+                          type="button"
+                          onClick={() => cycleItemStar(selectedUnit.uid, idx)}
+                          title={`Click to cycle ${it.name} star rank (★1–★5)`}
+                          className="px-2 py-1 rounded-lg bg-[#0B0E1A] border border-white/15 hover:border-[#F5B742]/60 text-[10px] inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <ItemIcon id={it.id} size={12} color={it.color} />
+                          <span className="text-[#F2EEE4] truncate max-w-[92px]">{it.name}</span>
+                          <span className="font-mono font-bold text-[#FFCB63]">★{iStar}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {selectedGearCombo && (
                 <div className="text-[11px] text-[#FFE08A] bg-[#F5B742]/10 border border-[#F5B742]/30 rounded-lg px-2.5 py-1.5">
                   <Sparkles size={11} className="inline mr-1" />
@@ -659,16 +762,70 @@ export const BuildWorkshopPanel: React.FC = () => {
                 </select>
               </label>
               <label className="space-y-1">
-                <span className="text-[10px] text-[#9BA8C7]">Round Scale ({simRound})</span>
+                <span className="text-[10px] text-[#9BA8C7]">Round Scale ({simRound} · Tier {Math.ceil(simRound / 10)})</span>
                 <input
                   type="range"
                   min={3}
-                  max={10}
+                  max={25}
                   value={simRound}
                   onChange={(e) => setSimRound(Number(e.target.value))}
                   className="w-full accent-[#F5B742] mt-2"
                 />
               </label>
+            </div>
+            {/* Optional Boon Tester */}
+            <div className="space-y-1.5 pt-2 border-t border-white/10">
+              <div className="flex items-center justify-between text-[10px]">
+                <span className="text-[#9BA8C7] font-semibold">
+                  Test Combat Boons ({selectedBoons.length} active)
+                </span>
+                {selectedBoons.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sfx.click();
+                      setSelectedBoons([]);
+                    }}
+                    className="text-[#F5B742] hover:underline cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto pr-1">
+                {AUGMENTS.filter((a) =>
+                  [
+                    'blood_oath',
+                    'arcana_well',
+                    'iron_bastion',
+                    'shadow_cloak',
+                    'vampiric_pact',
+                    'thunder_tempo',
+                    'synergy_heart',
+                    'immortal_fountain',
+                    'titans_apotheosis',
+                  ].includes(a.id)
+                ).map((aug) => {
+                  const active = selectedBoons.includes(aug.id);
+                  return (
+                    <button
+                      key={aug.id}
+                      type="button"
+                      onClick={() => toggleBoon(aug.id)}
+                      title={aug.description}
+                      className={`px-2 py-0.5 rounded-md border text-[10px] font-medium cursor-pointer transition-colors ${
+                        active
+                          ? aug.tier === 'prismatic'
+                            ? 'bg-[#7CE8FF]/20 border-[#7CE8FF] text-[#B4F3FF]'
+                            : 'bg-[#F5B742]/20 border-[#F5B742] text-[#FFE8A3]'
+                          : 'bg-[#0B0E1A]/70 border-white/12 text-[#9BA8C7] hover:border-white/30'
+                      }`}
+                    >
+                      {aug.name}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
             <button
               type="button"

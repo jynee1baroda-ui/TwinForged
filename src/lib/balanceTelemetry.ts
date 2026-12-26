@@ -358,15 +358,16 @@ export function runBalanceDiagnostics(simulationsPerArchetype = 8): BalanceDiagn
   // 4. Economy & AI Round Budget Fairness
   let budgetPassed = true;
   let prevSize = 0;
-  for (let r = 1; r <= 12; r++) {
+  for (let r = 1; r <= 25; r++) {
     const b = getAiRoundBudget(r);
-    if (b.teamSize < prevSize || b.teamSize > 6 || b.maxCost < 1 || b.maxCost > 4) {
+    const maxCap = r <= 12 ? 6 : 16;
+    if (b.teamSize < prevSize || b.teamSize > maxCap || b.maxCost < 1 || b.maxCost > 4) {
       budgetPassed = false;
       break;
     }
     prevSize = b.teamSize;
   }
-  for (let lv = 1; lv <= 8; lv++) {
+  for (let lv = 1; lv <= 16; lv++) {
     if (XP_TO_NEXT_LEVEL[lv] >= XP_TO_NEXT_LEVEL[lv + 1]) {
       budgetPassed = false;
       break;
@@ -377,7 +378,7 @@ export function runBalanceDiagnostics(simulationsPerArchetype = 8): BalanceDiagn
     label: 'Level XP Curve & Fair AI Round Budgets',
     passed: budgetPassed,
     detail: budgetPassed
-      ? `Monotonic XP curve (Lv1–10) & capped 6-slot AI budgets across Rounds 1–12 verified.`
+      ? 'Monotonic XP curve (Lv1–18) & capped AI budgets (6 slots R1–12, up to 16 slots R13–25) verified.'
       : 'Non-monotonic XP requirement or out-of-bounds AI team budget found.',
   });
 
@@ -493,14 +494,14 @@ export const QA_CHECKLIST_ITEMS: QaChecklistItemDef[] = [
     id: 'qa_06_curve',
     number: 6,
     title: 'Guided Stage Learning Curve',
-    criteria: 'Early rounds coach frontline/forge basics concisely and step up gradually through Lv 8 / Stage 5.',
+    criteria: 'Early rounds coach frontline/forge basics concisely and step up gradually through Lv 18 & Ladder Tiers.',
     autoVerifyKey: 'fair_scaling',
   },
   {
     id: 'qa_07_workshop',
     number: 7,
     title: 'Zero-Cost Build Workshop Sandbox',
-    criteria: 'Players can build/equip ★1–★3 squads with Vault Relics freely, inspect true stats, and simulate AI matches.',
+    criteria: 'Players can build/equip ★1–★5 squads with up to 8 Vault Relics, combat boons, inspect true stats, and simulate AI matches.',
   },
   {
     id: 'qa_08_authority',

@@ -367,24 +367,24 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
           nextItems[compIdx] = fused;
           forgedName = ITEMS[fused].name;
           setFusesDone((n) => n + 1);
-        } else if (nextItems.length < 3) {
+        } else if (nextItems.length < 4) {
           nextItems.push(itemId);
         } else {
           sfx.error();
-          flash('Hero holds 3 full items.');
+          flash('Hero holds 4 full items.');
           return;
         }
-      } else if (nextItems.length < 3) {
+      } else if (nextItems.length < 4) {
         nextItems.push(itemId);
       } else {
         sfx.error();
-        flash('Hero holds 3 full items.');
+        flash('Hero holds 4 full items.');
         return;
       }
     } else {
-      if (nextItems.length >= 3) {
+      if (nextItems.length >= 4) {
         sfx.error();
-        flash('Hero holds 3 full items.');
+        flash('Hero holds 4 full items.');
         return;
       }
       nextItems.push(itemId);
@@ -582,10 +582,11 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
               sfx.click();
               setShowQuickGuide(true);
             }}
-            className="px-2.5 py-1.5 rounded-lg bg-[#1D2542] border border-[#F5B742]/35 text-xs font-medium text-[#FFCB63] inline-flex items-center gap-1 cursor-pointer"
+            className="px-2.5 py-1.5 rounded-lg bg-[#1C222D] hover:bg-[#252D3B] border border-[#E7B04B]/40 text-xs font-medium text-[#F2C76E] inline-flex items-center gap-1 cursor-pointer"
+            title="Open Strategy Handbook (Forge Recipes & Traits)"
           >
             <HelpCircle size={13} />
-            Guide
+            Handbook
           </button>
 
           {phase === 'COMBAT' && (
@@ -681,16 +682,10 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
             <div className="flex flex-wrap items-center gap-3">
               <button
                 onClick={startNewRun}
-                className="flex-1 min-w-[180px] py-3 px-5 rounded-xl retro-cta text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-3 px-5 rounded-xl retro-cta text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Flame size={16} />
                 Start Relic Blitz
-              </button>
-              <button
-                onClick={() => setShowQuickGuide(true)}
-                className="py-3 px-4 rounded-xl bg-[#141A2E] border border-white/12 text-xs font-semibold text-[#D2D8E4] hover:border-[#F5B742]/60 cursor-pointer"
-              >
-                How Forging Works
               </button>
             </div>
           </div>
@@ -880,11 +875,11 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
             <div className="relative rounded-2xl overflow-hidden border border-[#F5B742]/28 p-2.5 sm:p-3 lg:flex-1 lg:min-h-0 flex flex-col gap-1.5">
               <img
                 src={ASSETS.relicBlitzArenaBg}
-                alt="Twilight obsidian forge hexagonal arena floor"
+                alt="Warm obsidian forge arena floor"
                 referrerPolicy="no-referrer"
-                className="absolute inset-0 w-full h-full object-cover opacity-55"
+                className="absolute inset-0 w-full h-full object-cover opacity-75"
               />
-              <div className="absolute inset-0 bg-gradient-to-b from-[#090C16]/75 via-[#0B0E1A]/45 to-[#090C16]/85" />
+              <div className="absolute inset-0 bg-gradient-to-b from-[#101318]/62 via-[#101318]/32 to-[#101318]/72" />
 
               <div className="relative z-10 flex items-center justify-between text-xs shrink-0 px-1">
                 <span className="font-bold text-[#F5B742]">{WAVE_TITLES[wave - 1]}</span>

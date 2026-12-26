@@ -1,8 +1,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Hammer, Shield, Sparkles, Swords } from 'lucide-react';
-import { CHAMP_BY_ID, ITEMS, RELIC_ITEMS, computeAuthoritativeUnitStats } from '../games/crownHex/data';
-import { ItemId } from '../games/crownHex/types';
+import { CHAMP_BY_ID, ITEMS, MAX_UNIT_ITEMS, RELIC_ITEMS, computeAuthoritativeUnitStats } from '../games/crownHex/data';
+import { ItemId, StarRank } from '../games/crownHex/types';
 import { BC_UNIT_BY_ID } from '../games/bannerClash/data';
 import { BcPerk, BcUnitDef } from '../games/bannerClash/types';
 import { usePlayer } from '../context/PlayerContext';
@@ -14,6 +14,7 @@ export interface CrownHexLoadoutTooltipProps {
   defId: string;
   star: number;
   items: ItemId[];
+  itemStars?: number[];
   teamLabel?: 'Ally' | 'Enemy';
   children: React.ReactNode;
   className?: string;
@@ -33,6 +34,7 @@ export const CrownHexLoadoutTooltip: React.FC<CrownHexLoadoutTooltipProps> = ({
   defId,
   star,
   items,
+  itemStars,
   teamLabel = 'Ally',
   children,
   className = 'w-full h-full flex',
@@ -92,8 +94,8 @@ export const CrownHexLoadoutTooltip: React.FC<CrownHexLoadoutTooltipProps> = ({
 
   if (!def || !preferences.showTooltips) return <>{children}</>;
 
-  const safeStar: 1 | 2 | 3 = star >= 3 ? 3 : star === 2 ? 2 : 1;
-  const authStats = computeAuthoritativeUnitStats(defId, safeStar, items);
+  const safeStar = Math.max(1, Math.min(5, Math.round(star))) as StarRank;
+  const authStats = computeAuthoritativeUnitStats(defId, safeStar, items, undefined, [], itemStars);
   const showShape = preferences.visual.nonColorMarkers;
   const hasForged = items.some((id) => !ITEMS[id]?.isComponent);
 
@@ -133,7 +135,8 @@ export const CrownHexLoadoutTooltip: React.FC<CrownHexLoadoutTooltipProps> = ({
                         teamLabel === 'Ally' ? 'var(--color-team-ally)' : 'var(--color-team-enemy)',
                     }}
                   >
-                    {teamLabel === 'Ally' ? '▲' : '▼'} {'★'.repeat(safeStar)}
+                    {teamLabel === 'Ally' ? '▲' : '▼'}{' '}
+                    {safeStar >= 4 ? `★${safeStar}` : '★'.repeat(safeStar)}
                   </span>
                 </div>
                 <div className="text-[11px] text-[#9BA8C7] mt-0.5 flex items-center gap-1.5 flex-wrap">
@@ -217,19 +220,20 @@ export const CrownHexLoadoutTooltip: React.FC<CrownHexLoadoutTooltipProps> = ({
             <div className="pt-2 border-t border-white/10 space-y-1.5">
               <div className="text-[10px] font-semibold text-[#F5B742] flex items-center gap-1.5">
                 <Hammer size={11} />
-                Equipped Gear ({items.length}/4)
+                Equipped Gear ({items.length}/{MAX_UNIT_ITEMS})
               </div>
               {items.length === 0 ? (
                 <div className="text-[11px] text-[#7D8BA8] leading-snug">
                   No gear equipped yet. Select or drag 2 base components onto this unit to forge an upgraded weapon!
                 </div>
               ) : (
-                <div className="space-y-1.5">
+                <div className="space-y-1.5 max-h-56 overflow-y-auto pr-0.5">
                   {items.map((id, i) => {
                     const it = ITEMS[id];
                     if (!it) return null;
                     const rar = getItemRarity(id);
                     const isRelic = RELIC_ITEMS.includes(id);
+                    const iStar = Math.max(1, Math.min(5, Math.round(itemStars?.[i] ?? 1)));
                     return (
                       <div
                         key={`${id}_${i}`}
@@ -242,6 +246,9 @@ export const CrownHexLoadoutTooltip: React.FC<CrownHexLoadoutTooltipProps> = ({
                           <div className="flex items-center justify-between gap-1">
                             <span className="text-[11px] font-bold text-[#F2EEE4] truncate">
                               {it.name}
+                              {iStar > 1 && (
+                                <span className="ml-1 text-[#FFCB63] font-mono">★{iStar}</span>
+                              )}
                             </span>
                             <span
                               className="text-[10px] font-semibold shrink-0"

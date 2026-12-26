@@ -113,7 +113,7 @@ export interface QolCollections {
       healingDone: number;
       shieldsGranted: number;
       kills: number;
-      maxStar: 1 | 2 | 3;
+      maxStar: 1 | 2 | 3 | 4 | 5;
     }
   >;
   favoriteUnitItems: Record<string, string[]>;
@@ -220,7 +220,7 @@ export const DEFAULT_PREFERENCES: PlayerPreferences = {
   },
   cognitive: {
     beginnerMode: true,
-    simplifiedUi: false,
+    simplifiedUi: true,
     reducedClutter: false,
   },
   notifications: {
@@ -449,7 +449,7 @@ export function normalizePreferences(raw: unknown): PlayerPreferences {
     },
     cognitive: {
       beginnerMode: rc.beginnerMode !== false,
-      simplifiedUi: rc.simplifiedUi === true,
+      simplifiedUi: rc.simplifiedUi !== false,
       reducedClutter: rc.reducedClutter === true,
     },
     notifications: {
@@ -501,7 +501,8 @@ export function normalizePreferences(raw: unknown): PlayerPreferences {
         if (rq.unitMastery && typeof rq.unitMastery === 'object') {
           for (const [k, v] of Object.entries(rq.unitMastery).slice(0, 28)) {
             if (!v || typeof v !== 'object') continue;
-            const ms = v.maxStar === 3 ? 3 : v.maxStar === 2 ? 2 : 1;
+            const rawMs = Number(v.maxStar);
+            const ms: 1 | 2 | 3 | 4 | 5 = rawMs >= 5 ? 5 : rawMs === 4 ? 4 : rawMs === 3 ? 3 : rawMs === 2 ? 2 : 1;
             out[k.slice(0, 32)] = {
               uses: Math.max(0, Math.floor(Number(v.uses) || 0)),
               wins: Math.max(0, Math.floor(Number(v.wins) || 0)),
@@ -520,7 +521,7 @@ export function normalizePreferences(raw: unknown): PlayerPreferences {
         if (rq.favoriteUnitItems && typeof rq.favoriteUnitItems === 'object') {
           for (const [k, v] of Object.entries(rq.favoriteUnitItems).slice(0, 28)) {
             if (Array.isArray(v)) {
-              out[k.slice(0, 32)] = v.filter((x): x is string => typeof x === 'string').slice(0, 3);
+              out[k.slice(0, 32)] = v.filter((x): x is string => typeof x === 'string').slice(0, 8);
             }
           }
         }

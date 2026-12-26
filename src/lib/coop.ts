@@ -1,7 +1,7 @@
 import { BC_UNIT_BY_ID } from '../games/bannerClash/data';
 import { BcPerk, BcTeamUnit } from '../games/bannerClash/types';
 import { CHAMP_BY_ID, ITEMS } from '../games/crownHex/data';
-import { ItemId, OwnedUnit } from '../games/crownHex/types';
+import { ItemId, OwnedUnit, StarRank } from '../games/crownHex/types';
 import {
   MAX_SQUAD_CODE_LENGTH,
   isBase64Safe,
@@ -170,7 +170,8 @@ export function decodeCrownHexSquad(code: string): OwnedUnit[] | null {
       if (!Array.isArray(entry) || typeof entry[0] !== 'string') continue;
       const def = CHAMP_BY_ID[entry[0]];
       if (!def || def.isCreep) continue;
-      const star: 1 | 2 | 3 = entry[1] === 3 ? 3 : entry[1] === 2 ? 2 : 1;
+      const rawStar = Number(entry[1]);
+      const star: StarRank = rawStar >= 5 ? 5 : rawStar === 4 ? 4 : rawStar === 3 ? 3 : rawStar === 2 ? 2 : 1;
       const origRow =
         typeof entry[2] === 'number' && Number.isFinite(entry[2])
           ? Math.max(0, Math.min(5, Math.floor(entry[2])))

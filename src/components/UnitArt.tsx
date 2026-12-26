@@ -260,6 +260,47 @@ export const UnitEmblem: React.FC<UnitEmblemProps> = ({
             <path d="M18 33l6-3 6 3" stroke="#F5B742" strokeWidth="2.4" strokeLinecap="round" fill="none" />
           </g>
         );
+      case 'crimson_fencer':
+        return (
+          <g>
+            <path d="M10 38L37 10l2-2-2 4L14 38z" fill="#F4EFE6" stroke={accent} strokeWidth="1.4" />
+            <path d="M11 26c4 6 8 10 14 12" stroke={accent} strokeWidth="3.2" strokeLinecap="round" fill="none" />
+            <circle cx="14" cy="34" r="2.8" fill="#F5B742" />
+            <path d="M14 12l12 12" stroke="#F2645D" strokeWidth="2.2" strokeLinecap="round" />
+          </g>
+        );
+      case 'runic_sentinel':
+        return (
+          <g>
+            <polygon points="24,6 39,14 39,32 24,42 9,32 9,14" fill="#273344" stroke={accent} strokeWidth="2.2" />
+            <path d="M24 13v20M16 20l8-5 8 5" stroke="#52E5B0" strokeWidth="2.4" strokeLinecap="round" fill="none" />
+            <circle cx="24" cy="24" r="3.2" fill="#F5B742" />
+          </g>
+        );
+      case 'chrono_scholar':
+        return (
+          <g>
+            <circle cx="24" cy="24" r="15" fill="#1C2342" stroke={accent} strokeWidth="2.2" />
+            <circle cx="24" cy="24" r="10" fill="none" stroke="#7CE8FF" strokeWidth="1.4" strokeDasharray="3 2" />
+            <path d="M24 14v10l7 4" stroke="#F5C758" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+            <circle cx="24" cy="24" r="2.4" fill="#FFF3CF" />
+          </g>
+        );
+      case 'astral_valiant':
+        return (
+          <g>
+            <polygon points="24,5 29,17 42,18 32,26 35,39 24,32 13,39 16,26 6,18 19,17" fill="#32234E" stroke={accent} strokeWidth="2" strokeLinejoin="round" />
+            <circle cx="24" cy="23" r="5" fill="#F5C758" stroke="#FFF4D6" strokeWidth="1.4" />
+          </g>
+        );
+      case 'dawn_cleric':
+        return (
+          <g>
+            <circle cx="24" cy="24" r="14" fill="#1F3A36" stroke={accent} strokeWidth="2" />
+            <path d="M24 11v26M11 24h26" stroke="#6CF2BA" strokeWidth="3.6" strokeLinecap="round" />
+            <circle cx="24" cy="24" r="4.5" fill="#FFE7A3" stroke="#FFFFFF" strokeWidth="1.3" />
+          </g>
+        );
 
       // --- BANNER CLASH BEASTS & TOKENS ---
       case 'bc_beetle':
@@ -537,6 +578,40 @@ export const TraitIcon: React.FC<IconProps> = ({ id, size = 16, color = '#E5A93B
         return <path d="M17 4A8 8 0 1 0 19 16a6 6 0 1 1-2-12z" fill={color} fillOpacity="0.3" stroke={color} strokeWidth="1.8" />;
       case 'wild':
         return <path d="M12 20V9M12 13c-5 0-8-4-7-8 4 0 8 3 7 8zm0-2c5 0 8-4 7-8-4 0-8 3-7 8z" fill={color} fillOpacity="0.25" stroke={color} strokeWidth="1.8" strokeLinecap="round" />;
+      case 'guardian':
+        return (
+          <>
+            <path d="M12 3l7 3v5c0 4.5-3 7.8-7 9.8-4-2-7-5.3-7-9.8V6l7-3z" fill={color} fillOpacity="0.2" stroke={color} strokeWidth="1.8" />
+            <path d="M12 8v8M8 12h8" stroke={color} strokeWidth="1.8" strokeLinecap="round" />
+          </>
+        );
+      case 'duelist':
+        return (
+          <>
+            <path d="M5 19L19 5M14 5h5v5M5 5l14 14" stroke={color} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+          </>
+        );
+      case 'titan':
+        return (
+          <>
+            <polygon points="12,3 20,8 19,17 12,21 5,17 4,8" fill={color} fillOpacity="0.25" stroke={color} strokeWidth="1.9" />
+            <circle cx="12" cy="12" r="2.2" fill={color} />
+          </>
+        );
+      case 'mystic':
+        return (
+          <>
+            <circle cx="12" cy="12" r="8" fill={color} fillOpacity="0.18" stroke={color} strokeWidth="1.8" />
+            <path d="M12 7v5l3.5 2" stroke={color} strokeWidth="1.9" strokeLinecap="round" />
+          </>
+        );
+      case 'mender':
+        return (
+          <>
+            <circle cx="12" cy="12" r="8.5" fill={color} fillOpacity="0.2" stroke={color} strokeWidth="1.8" />
+            <path d="M12 7v10M7 12h10" stroke={color} strokeWidth="2.3" strokeLinecap="round" />
+          </>
+        );
       default:
         return <circle cx="12" cy="12" r="7" stroke={color} strokeWidth="2" />;
     }
@@ -627,6 +702,30 @@ export const ItemIcon: React.FC<IconProps> = ({ id, size = 20, color = '#E5A93B'
       case 'phoenix_heart':
         return (
           <path d="M12 20s-7.5-4.8-7.5-10a4.3 4.3 0 0 1 7.5-2.8A4.3 4.3 0 0 1 19.5 10c0 5.2-7.5 10-7.5 10z" fill={color} fillOpacity="0.82" stroke="#FFE2B8" strokeWidth="1.3" />
+        );
+      case 'seraph_chalice':
+        return (
+          <>
+            <path d="M7 5h10v4a5 5 0 0 1-10 0V5z" fill={color} fillOpacity="0.72" stroke="#E8FFF5" strokeWidth="1.3" />
+            <path d="M12 14v5M8 19h8" stroke="#FFF4D1" strokeWidth="2" strokeLinecap="round" />
+          </>
+        );
+      case 'eclipse_crown':
+        return (
+          <path d="M4 17l2-10 6 4 6-4 2 10H4z" fill={color} fillOpacity="0.5" stroke="#FFF0BD" strokeWidth="1.6" strokeLinejoin="round" />
+        );
+      case 'immortal_aegis':
+        return (
+          <>
+            <path d="M12 3l8 3.5v6c0 4.8-3.4 8.2-8 9.8-4.6-1.6-8-5-8-9.8v-6L12 3z" fill={color} fillOpacity="0.35" stroke={color} strokeWidth="2" />
+            <circle cx="12" cy="11.5" r="2.6" fill="#FFF4D1" />
+          </>
+        );
+      case 'chronos_hour':
+        return (
+          <>
+            <path d="M7 4h10l-4 8 4 8H7l4-8-4-8z" fill={color} fillOpacity="0.35" stroke={color} strokeWidth="1.7" strokeLinejoin="round" />
+          </>
         );
       default:
         return <circle cx="12" cy="12" r="7" fill={color} fillOpacity="0.35" stroke={color} strokeWidth="1.8" />;

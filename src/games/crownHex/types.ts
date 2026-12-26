@@ -1,4 +1,17 @@
-export type TraitId = 'vanguard' | 'ranger' | 'arcanist' | 'brawler' | 'shadow' | 'wild';
+export type TraitId =
+  | 'vanguard'
+  | 'ranger'
+  | 'arcanist'
+  | 'brawler'
+  | 'shadow'
+  | 'wild'
+  | 'guardian'
+  | 'duelist'
+  | 'titan'
+  | 'mystic'
+  | 'mender';
+
+export type StarRank = 1 | 2 | 3 | 4 | 5;
 
 export type ItemId =
   | 'blade'
@@ -18,7 +31,11 @@ export type ItemId =
   | 'starlight_lance' // vault relic
   | 'reaver_axe'      // vault relic
   | 'warden_banner'   // vault relic
-  | 'phoenix_heart';  // vault relic
+  | 'phoenix_heart'   // vault relic
+  | 'seraph_chalice'  // vault relic
+  | 'eclipse_crown'   // vault relic
+  | 'immortal_aegis'  // vault relic
+  | 'chronos_hour';   // vault relic
 
 export interface TraitDef {
   id: TraitId;
@@ -71,17 +88,18 @@ export interface ChampionDef {
 export interface OwnedUnit {
   uid: string;
   defId: string;
-  star: 1 | 2 | 3;
+  star: StarRank;
   items: ItemId[];
+  itemStars?: number[]; // 1..5 parallel to items (defaults to 1)
   boardPos: { row: number; col: number } | null; // rows 3..5 are player side
-  benchSlot: number | null; // 0..7
+  benchSlot: number | null; // 0..9
 }
 
 export interface AugmentDef {
   id: string;
   name: string;
   description: string;
-  tier: 'silver' | 'gold';
+  tier: 'silver' | 'gold' | 'prismatic';
 }
 
 export interface CommanderState {
@@ -100,13 +118,16 @@ export interface CommanderState {
   eliminated: boolean;
   eliminatedRound?: number;
   units: OwnedUnit[];
-  bench: (string | null)[]; // length 8, stores OwnedUnit.uid
+  bench: (string | null)[]; // length BENCH_SIZE, stores OwnedUnit.uid
   items: ItemId[];
+  itemStars?: number[]; // parallel to items (1..5, defaults to 1)
   shop: (string | null)[]; // length 5, stores ChampionDef.id
   shopLocked: boolean;
   freeRerolls: number;
   augments: string[];
   bonusTeamSize: number;
+  hpUpgrades?: number;
+  dryRolls?: number;
 }
 
 export interface CombatUnit {
@@ -114,7 +135,7 @@ export interface CombatUnit {
   defId: string;
   name: string;
   team: 'a' | 'b';
-  star: 1 | 2 | 3;
+  star: StarRank;
   row: number;
   col: number;
   maxHp: number;
@@ -133,6 +154,7 @@ export interface CombatUnit {
   maxMana: number;
   traits: TraitId[];
   items: ItemId[];
+  itemStars?: number[];
   attackCooldown: number;
   moveCooldown: number;
   stunTimer: number;
@@ -193,7 +215,7 @@ export interface PlayerDamageBreakdown {
   loserTeam: 'a' | 'b' | 'draw';
   loserName: string;
   baseStageDamage: number;
-  unitBreakdown: { name: string; star: 1 | 2 | 3; cost: number; damage: number }[];
+  unitBreakdown: { name: string; star: StarRank; cost: number; damage: number }[];
   totalDamage: number;
   previousHp: number;
   newHp: number;
@@ -225,7 +247,7 @@ export interface RoundSummary {
     name: string;
     defId: string;
     team: 'a' | 'b';
-    star: 1 | 2 | 3;
+    star: StarRank;
     damageDealt: number;
     damageTaken: number;
     healingDone: number;
@@ -235,6 +257,7 @@ export interface RoundSummary {
     casts: number;
     alive: boolean;
     items: ItemId[];
+    itemStars?: number[];
   }[];
   log: string[];
 }

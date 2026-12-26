@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { BookOpen, CheckCircle2, Cpu, Flame, Hammer, Shield, Sparkles, Swords, Trophy, Users, X } from 'lucide-react';
-import { usePlayer } from '../context/PlayerContext';
 
 export type QuickGuideGame = 'crown-hex' | 'banner-clash' | 'relic-blitz';
 
@@ -22,16 +21,11 @@ const GUIDE_TABS: { id: GuideTab; label: string; icon: React.ReactNode }[] = [
 ];
 
 export const QuickPlayGuide: React.FC<QuickPlayGuideProps> = ({
-  game,
   forceOpen = false,
   onClose,
 }) => {
-  const { preferences, updatePreferences } = usePlayer();
-  const hintKey = `quick_guide_${game}`;
-  const isDismissed = preferences.dismissedHints.includes(hintKey);
-  const [open, setOpen] = useState(forceOpen || !isDismissed);
+  const [open, setOpen] = useState(forceOpen);
   const [activeTab, setActiveTab] = useState<GuideTab>('overview');
-  const [dontShowAgain, setDontShowAgain] = useState(false);
 
   useEffect(() => {
     if (forceOpen) {
@@ -47,14 +41,9 @@ export const QuickPlayGuide: React.FC<QuickPlayGuideProps> = ({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, dontShowAgain]);
+  }, [open]);
 
   const handleDismiss = () => {
-    if (dontShowAgain && !preferences.dismissedHints.includes(hintKey)) {
-      updatePreferences({
-        dismissedHints: [...preferences.dismissedHints, hintKey],
-      });
-    }
     setOpen(false);
     onClose?.();
   };
@@ -63,25 +52,25 @@ export const QuickPlayGuide: React.FC<QuickPlayGuideProps> = ({
 
   return (
     <div className="fixed inset-0 z-[70] overlay-scrim flex items-center justify-center p-3 sm:p-6">
-      <div className="w-full max-w-3xl max-h-[90vh] modal-frame rounded-2xl flex flex-col shadow-2xl anim-toast-in overflow-hidden border border-[#3A455C]/70">
+      <div className="w-full max-w-3xl max-h-[90vh] modal-frame rounded-2xl flex flex-col shadow-2xl anim-toast-in overflow-hidden border border-[#343E4F]">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between bg-[#141A2E]/90 backdrop-blur shrink-0">
+        <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between bg-[#141820]/95 backdrop-blur shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#F5B742]/18 border border-[#F5B742]/40 flex items-center justify-center shrink-0 shadow-[0_0_20px_rgba(245,183,66,0.25)]">
-              <Sparkles size={20} className="text-[#F5B742]" />
+            <div className="w-10 h-10 rounded-xl bg-[#E7B04B]/18 border border-[#E7B04B]/40 flex items-center justify-center shrink-0 shadow-[0_0_20px_rgba(231,176,75,0.22)]">
+              <Sparkles size={20} className="text-[#E7B04B]" />
             </div>
             <div>
-              <h2 className="font-display text-lg font-bold text-[#ECE8DF] tracking-wide">
-                Twinforged Arena — Ultimate Strategy &amp; Newcomer Handbook
+              <h2 className="font-display text-lg font-bold text-[#F5F1E8] tracking-wide">
+                Strategy Handbook — Forge, Traits &amp; AI Guide
               </h2>
-              <p className="text-xs text-[#9BA8C7]">
-                Master the autobattler mechanics, item forging recipes, and tactical synergies
+              <p className="text-xs text-[#A8B1C2]">
+                Detailed reference for gold economy, item recipes, trait bonuses, and AI matchups
               </p>
             </div>
           </div>
           <button
             onClick={handleDismiss}
-            className="p-2 rounded-xl text-[#9BA8C7] hover:text-[#ECE8DF] hover:bg-white/10 transition-colors cursor-pointer"
+            className="p-2 rounded-xl text-[#A8B1C2] hover:text-[#F5F1E8] hover:bg-white/10 transition-colors cursor-pointer"
             aria-label="Close Handbook"
           >
             <X size={18} />
@@ -89,15 +78,15 @@ export const QuickPlayGuide: React.FC<QuickPlayGuideProps> = ({
         </div>
 
         {/* Tab Navigation */}
-        <div className="px-4 py-2.5 bg-[#111627] border-b border-white/10 flex items-center gap-1.5 overflow-x-auto shrink-0">
+        <div className="px-4 py-2.5 bg-[#101318] border-b border-white/10 flex items-center gap-1.5 overflow-x-auto shrink-0">
           {GUIDE_TABS.map((tab) => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
               className={`px-3.5 py-2 rounded-xl text-xs font-medium inline-flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
                 activeTab === tab.id
-                  ? 'bg-[#263156] text-[#F5B742] border border-[#F5B742]/30 shadow-md'
-                  : 'text-[#9BA8C7] hover:text-[#ECE8DF] hover:bg-white/5'
+                  ? 'bg-[#212834] text-[#E7B04B] border border-[#E7B04B]/35 shadow-md'
+                  : 'text-[#A8B1C2] hover:text-[#F5F1E8] hover:bg-white/5'
               }`}
             >
               {tab.icon}
@@ -107,28 +96,31 @@ export const QuickPlayGuide: React.FC<QuickPlayGuideProps> = ({
         </div>
 
         {/* Body Content */}
-        <div className="p-6 overflow-y-auto space-y-6 text-sm text-[#D2D8E4] leading-relaxed">
+        <div className="p-6 overflow-y-auto space-y-6 text-sm text-[#D6D9E2] leading-relaxed">
           {activeTab === 'overview' && (
             <div className="space-y-4">
-              <div className="rounded-xl p-4 bg-[#192238]/90 border border-white/10 space-y-2">
-                <div className="text-xs font-bold text-[#F5B742] uppercase tracking-wider">Welcome to Twinforged Arena</div>
-                <p className="text-xs text-[#9BA8C7] leading-relaxed">
-                  Set in the legendary twin-forge realms of Crown Hex, Banner Clash, and Relic Blitz, your goal is to assemble an unstoppable squad of champions, forge legendary weapons, activate powerful trait synergies, and outsmart rival commanders in tactical automated combat.
-                </p>
+              <div className="rounded-xl p-4 bg-[#181D26] border border-[#E7B04B]/25 space-y-2">
+                <div className="text-xs font-bold text-[#E7B04B] uppercase tracking-wider">Quick 30-Second Rules (Read First!)</div>
+                <div className="grid sm:grid-cols-2 gap-2 text-xs text-[#D6D9E2] pt-1">
+                  <div><strong className="text-[#F5F1E8]">1. Auto-Merge &amp; ★5 Ascend:</strong> 3 copies merge to ★2 (3 ★2s to ★3), then pay Gold to Ascend heroes up to ★5.</div>
+                  <div><strong className="text-[#F5F1E8]">2. Full 18-Hero Board:</strong> Level up to Lv.18 to fill all 18 hexes! Put Tanks up front (Row 4) and Ranged/Healers behind (Rows 5–6).</div>
+                  <div><strong className="text-[#F5F1E8]">3. Forge &amp; ★5 Temper Gear:</strong> Give any hero up to 8 Artifacts/Relics, then Temper items up to ★5 for huge late-game power.</div>
+                  <div><strong className="text-[#F5F1E8]">4. HP Sustain &amp; 10-Run Ladders:</strong> Fortify Max HP with gold, stack Mender healing, and advance into higher 10-run Ladder Tiers &amp; Endless Mode.</div>
+                </div>
               </div>
 
               <div className="grid sm:grid-cols-3 gap-3">
                 <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/8 space-y-1.5">
-                  <div className="font-semibold text-[#ECE8DF] text-xs text-[#38BDF8]">Crown Hex (6×6 Grid)</div>
-                  <p className="text-[11px] text-[#A6AEC0]">Tactical autobattler. Position frontline tanks and backline snipers, buy shop champions, and merge duplicates into ★2 and ★3 powerhouses.</p>
+                  <div className="font-semibold text-xs text-[#E7B04B]">Crown Hex (6×6 Grid)</div>
+                  <p className="text-[11px] text-[#A8B1C2]">10-run Ladder Tiers, 12-wave Boss Siege, and Endless scaling. Field up to 18 ★5 champions across 11 trait synergies.</p>
                 </div>
                 <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/8 space-y-1.5">
-                  <div className="font-semibold text-[#ECE8DF] text-xs text-[#36D399]">Banner Clash (Dusk Line)</div>
-                  <p className="text-[11px] text-[#A6AEC0]">5-companion frontline duels. Feed provisions, stack lead beasts, and trigger devastating chain abilities.</p>
+                  <div className="font-semibold text-xs text-[#34A87F]">Banner Clash (Dusk Line)</div>
+                  <p className="text-[11px] text-[#A8B1C2]">5-companion lane duels. Feed provisions, merge matching beasts, and trigger chain abilities.</p>
                 </div>
                 <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/8 space-y-1.5">
-                  <div className="font-semibold text-[#ECE8DF] text-xs text-[#F5B742]">Relic Blitz (Crucible)</div>
-                  <p className="text-[11px] text-[#A6AEC0]">Rapid 5-wave draft challenge. Choose forge offers between waves and fuse items live on the anvil.</p>
+                  <div className="font-semibold text-xs text-[#72A7EC]">Relic Blitz (Crucible)</div>
+                  <p className="text-[11px] text-[#A8B1C2]">Rapid 5-wave forge gauntlet. Pick upgrade offers between waves and combine relics live.</p>
                 </div>
               </div>
             </div>
@@ -137,25 +129,33 @@ export const QuickPlayGuide: React.FC<QuickPlayGuideProps> = ({
           {activeTab === 'economy' && (
             <div className="space-y-4">
               <div className="rounded-xl p-4 bg-[#192238]/90 border border-white/10 space-y-2">
-                <div className="text-xs font-bold text-[#36D399] uppercase tracking-wider">Gold Interest, XP Compounding &amp; Shop Odds</div>
-                <p className="text-xs text-[#9BA8C7]">Mastering your economy separates casual players from legendary arena grandmasters.</p>
+                <div className="text-xs font-bold text-[#36D399] uppercase tracking-wider">Gold Interest, HP Fortify &amp; Commander Leveling</div>
+                <p className="text-xs text-[#9BA8C7]">Balanced gold economy and Commander HP upgrades power long 10-run Ladder Tiers and Endless runs.</p>
               </div>
 
               <div className="grid sm:grid-cols-2 gap-3">
                 <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/8 space-y-1">
                   <div className="font-semibold text-[#ECE8DF] text-xs">Interest Compounding (+5g Max)</div>
-                  <p className="text-xs text-[#9BA8C7]">Every 10 gold you hold in reserve at the end of a round yields +1 bonus interest gold, capping at +5g when holding 50+ gold.</p>
+                  <p className="text-xs text-[#9BA8C7]">Every 10 gold held in reserve at round end yields +1 bonus gold, capping at +5g when holding 50+ gold.</p>
                 </div>
                 <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/8 space-y-1">
-                  <div className="font-semibold text-[#ECE8DF] text-xs">Commander Leveling (+1 Slot)</div>
-                  <p className="text-xs text-[#9BA8C7]">Investing 4 gold grants +6 XP. Leveling up increases your max unit deployment slot (up to Lv.8) and recovers modest HP.</p>
+                  <div className="font-semibold text-[#ECE8DF] text-xs">Commander Lv.18 (+2 Max HP/Lv)</div>
+                  <p className="text-xs text-[#9BA8C7]">Buying XP expands your deployment cap up to all 18 hexes, each with 8 gear slots, and restores +2 Max HP &amp; +4 HP per level.</p>
+                </div>
+                <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/8 space-y-1">
+                  <div className="font-semibold text-[#ECE8DF] text-xs">Fortify Max HP &amp; Shrines</div>
+                  <p className="text-xs text-[#9BA8C7]">Spend gold on Fortify Max HP (+15 Max HP &amp; +15 HP heal) anytime, or claim +15 HP Mend / +10 Max HP at Sanctuary Shrines.</p>
+                </div>
+                <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/8 space-y-1">
+                  <div className="font-semibold text-[#ECE8DF] text-xs">10-Run Ladder Tier Transitions</div>
+                  <p className="text-xs text-[#9BA8C7]">Every 10 Ladder victories unlocks the next Tier (or Endless Mode), granting +20 Max HP &amp; +35 HP recovery.</p>
                 </div>
               </div>
 
               <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/8 space-y-1.5">
-                <div className="font-semibold text-[#ECE8DF] text-xs text-[#F5B742]">Pair Pity &amp; Shop Rerolling</div>
+                <div className="font-semibold text-[#ECE8DF] text-xs text-[#F5B742]">Pair Pity &amp; Direct Ascension</div>
                 <p className="text-xs text-[#9BA8C7]">
-                  Shop cards roll based on your commander level. When hunting for champion upgrades, Twinforge&apos;s built-in pair pity protection prevents prolonged dry streaks on matching units.
+                  Built-in pair pity protects against dry streaks when hunting ★2/★3 pairs, and once a champion hits ★3 you can pay Gold in the Inspector to Ascend straight to ★4 and ★5.
                 </p>
               </div>
             </div>
@@ -164,19 +164,19 @@ export const QuickPlayGuide: React.FC<QuickPlayGuideProps> = ({
           {activeTab === 'forge' && (
             <div className="space-y-4">
               <div className="rounded-xl p-4 bg-[#192238]/90 border border-white/10 space-y-2">
-                <div className="text-xs font-bold text-[#5BA4F5] uppercase tracking-wider">Item Forging, Components &amp; Provisions</div>
-                <p className="text-xs text-[#9BA8C7]">Every weapon, component, and food provision in the codex is fully usable in battle:</p>
+                <div className="text-xs font-bold text-[#5BA4F5] uppercase tracking-wider">Forging, ★5 Item Tempering &amp; 8 Gear Slots</div>
+                <p className="text-xs text-[#9BA8C7]">Every weapon, component, Vault Relic, and provision in the codex is ready for long-run scaling:</p>
               </div>
 
               <div className="space-y-2.5 text-xs text-[#C7CEDA]">
                 <div className="p-3 rounded-xl bg-white/[0.03] border border-white/8">
-                  <strong className="text-[#5BA4F5]">Base Components:</strong> Blade (+14 AD), Mail (+22 Armor, +90 HP), Bow (+25% Attack Speed), Rod (+20 Ability Power). Drop from PvE rounds or shop.
+                  <strong className="text-[#5BA4F5]">8 Gear Slots &amp; Direct Forging:</strong> Drag or click two base components (Blade, Mail, Bow, Rod) onto any champion to fuse a Forged Artifact—up to 8 items per hero!
                 </div>
                 <div className="p-3 rounded-xl bg-white/[0.03] border border-white/8">
-                  <strong className="text-[#36D399]">Direct Champion Forging:</strong> Drag or click a component onto a champion already holding one to instantly combine them into a Forged Weapon (e.g. Blade + Blade = Sunblade).
+                  <strong className="text-[#36D399]">Temper Items Up to ★5:</strong> Click ↑★ on any stashed or equipped item to Temper it up to ★5, multiplying its bonus HP, AD, Armor, Attack Speed, and Spell Power up to 3.4×.
                 </div>
                 <div className="p-3 rounded-xl bg-white/[0.03] border border-white/8">
-                  <strong className="text-[#F5B742]">Provisions &amp; Vault Relics:</strong> Provisions (Honey, Garlic, Meat, Chili, Melon, Pike) attach lasting battle perks, while Vault Relics grant permanent cross-run boons.
+                  <strong className="text-[#F5B742]">8 Vault Relics &amp; Seraph Chalice:</strong> Discover 8 high-tier Vault Relics—including Seraph Chalice (+25% Healing &amp; Shield Power), Eclipse Crown, Immortal Aegis, and Chronos Hourglass.
                 </div>
               </div>
             </div>
@@ -185,26 +185,26 @@ export const QuickPlayGuide: React.FC<QuickPlayGuideProps> = ({
           {activeTab === 'synergies' && (
             <div className="space-y-4">
               <div className="rounded-xl p-4 bg-[#192238]/90 border border-white/10 space-y-2">
-                <div className="text-xs font-bold text-[#E5A93B] uppercase tracking-wider">Trait Synergies &amp; Team Composition</div>
-                <p className="text-xs text-[#9BA8C7]">Synergies multiply your squad&apos;s combat effectiveness by rewarding diverse or dedicated roster building.</p>
+                <div className="text-xs font-bold text-[#E5A93B] uppercase tracking-wider">11 Trait Synergies &amp; Sustain Roles</div>
+                <p className="text-xs text-[#9BA8C7]">Combine frontline mitigation, spell burst, and healing traits to outlast late-tier encounters.</p>
               </div>
 
               <div className="grid sm:grid-cols-2 gap-3">
                 <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/8 space-y-1">
-                  <div className="font-semibold text-[#ECE8DF] text-xs">Vanguard (2 / 4 Units)</div>
-                  <p className="text-[11px] text-[#9BA8C7]">Grants frontline defenders sturdy starting shields and armor to absorb enemy openings.</p>
+                  <div className="font-semibold text-[#ECE8DF] text-xs">Mender (2 / 4 Units) — New</div>
+                  <p className="text-[11px] text-[#9BA8C7]">Boosts healing/shields (+18% / +40%) and pulses +40 / +95 HP every 3s across wounded allies. Pair with Dawn Cleric!</p>
                 </div>
                 <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/8 space-y-1">
-                  <div className="font-semibold text-[#ECE8DF] text-xs">Brawler (2 / 4 Units)</div>
-                  <p className="text-[11px] text-[#9BA8C7]">Boosts max HP and melee strike damage for relentless frontline supremacy.</p>
+                  <div className="font-semibold text-[#ECE8DF] text-xs">Vanguard &amp; Brawler (2 / 4 Units)</div>
+                  <p className="text-[11px] text-[#9BA8C7]">Grants sturdy opening shields, armor, bonus max HP, and melee impact to hold the frontline.</p>
                 </div>
                 <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/8 space-y-1">
-                  <div className="font-semibold text-[#ECE8DF] text-xs">Arcanist (2 / 3 Units)</div>
-                  <p className="text-[11px] text-[#9BA8C7]">Amplifies ability power and mana regeneration for devastating spell cascades.</p>
+                  <div className="font-semibold text-[#ECE8DF] text-xs">Arcanist &amp; Ranger (2 / 4 Units)</div>
+                  <p className="text-[11px] text-[#9BA8C7]">Amplifies Spell Power and mana gain for casters, or attack speed and critical chance for sharpshooters.</p>
                 </div>
                 <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/8 space-y-1">
-                  <div className="font-semibold text-[#ECE8DF] text-xs">Ranger (2 / 4 Units)</div>
-                  <p className="text-[11px] text-[#9BA8C7]">Grants attack speed and critical strike chance to ranged backline carries.</p>
+                  <div className="font-semibold text-[#ECE8DF] text-xs">Royal, Shadow, Wild &amp; Void</div>
+                  <p className="text-[11px] text-[#9BA8C7]">Layer team-wide damage, backline assassin leaps, Wild HP regeneration, and Void true-damage strikes.</p>
                 </div>
               </div>
             </div>
@@ -246,22 +246,22 @@ export const QuickPlayGuide: React.FC<QuickPlayGuideProps> = ({
           {activeTab === 'tactics' && (
             <div className="space-y-4">
               <div className="rounded-xl p-4 bg-[#192238]/90 border border-white/10 space-y-2">
-                <div className="text-xs font-bold text-[#A78BFA] uppercase tracking-wider">Advanced Positioning &amp; QoL Tips</div>
-                <p className="text-xs text-[#9BA8C7]">Use these pro tips to dominate matches and climb the ladder:</p>
+                <div className="text-xs font-bold text-[#A78BFA] uppercase tracking-wider">Advanced Positioning &amp; Long-Run QoL Tips</div>
+                <p className="text-xs text-[#9BA8C7]">Use these pro tips to dominate matches, clear Boss Siege Wave 12, and push deeper Ladder Tiers:</p>
               </div>
 
               <ul className="space-y-2.5 text-xs text-[#C7CEDA]">
                 <li className="flex items-start gap-2">
                   <span className="text-[#A78BFA] font-bold">✓</span>
-                  <span><strong>Tank Placement:</strong> Always place your Vanguard or Brawler tanks on the front rows (rows 3–4 in Crown Hex) to intercept enemy melee strikes.</span>
+                  <span><strong>Balanced Sustain Anchors:</strong> Pair Dawn Cleric (Mender/Guardian) with a Vanguard frontline and Seraph Chalice to heal through multi-tier boss bursts.</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <span className="text-[#A78BFA] font-bold">✓</span>
-                  <span><strong>Lock Feature:</strong> Lock shop units when you need one more duplicate next turn so the shop doesn&apos;t automatically reroll.</span>
+                  <span><strong>Swap &amp; Unequip Gear Freely:</strong> Click × next to any equipped item in the Hero Inspector to return it to your stash before fusing or tempering.</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <span className="text-[#A78BFA] font-bold">✓</span>
-                  <span><strong>Inspection Tooltips:</strong> Hover over any unit on the board or enemy preview to inspect their health, attack damage, active gear, and traits.</span>
+                  <span><strong>Inspection &amp; Undo:</strong> Hover any unit on the board or enemy preview to see exact ★5 stats &amp; gear, and use Undo Swap/Sell during Prep if you misclick.</span>
                 </li>
               </ul>
             </div>
@@ -269,22 +269,12 @@ export const QuickPlayGuide: React.FC<QuickPlayGuideProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3.5 bg-[#141A2E]/90 border-t border-white/10 flex items-center justify-between gap-3 shrink-0">
-          <label className="flex items-center gap-2 text-xs text-[#9BA8C7] cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={dontShowAgain}
-              onChange={(e) => setDontShowAgain(e.target.checked)}
-              className="accent-[#F5B742]"
-            />
-            Don&apos;t auto-show on start
-          </label>
-
+        <div className="px-6 py-3.5 bg-[#141820]/95 border-t border-white/10 flex items-center justify-end gap-3 shrink-0">
           <button
             onClick={handleDismiss}
             className="px-5 py-2 rounded-xl retro-cta text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <CheckCircle2 size={14} /> Got it, Let&apos;s Play
+            <CheckCircle2 size={14} /> Close Handbook
           </button>
         </div>
       </div>

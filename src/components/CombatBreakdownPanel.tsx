@@ -1,7 +1,7 @@
 import React from 'react';
 import { Activity, Shield, Sparkles, Swords, X } from 'lucide-react';
-import { CHAMP_BY_ID, ITEMS } from '../games/crownHex/data';
-import { ItemId } from '../games/crownHex/types';
+import { CHAMP_BY_ID, ITEMS, MAX_UNIT_ITEMS } from '../games/crownHex/data';
+import { ItemId, StarRank } from '../games/crownHex/types';
 import { BEHAVIOR_PROFILES, getUnitBehaviorProfile } from '../lib/packageSystems';
 import { ItemIcon, UnitEmblem } from './UnitArt';
 
@@ -10,7 +10,7 @@ export interface CombatUnitBreakdownData {
   defId: string;
   name: string;
   team: 'a' | 'b';
-  star: 1 | 2 | 3;
+  star: StarRank;
   damageDealt: number;
   damageTaken: number;
   healingDone: number;
@@ -20,6 +20,7 @@ export interface CombatUnitBreakdownData {
   casts: number;
   alive: boolean;
   items: ItemId[];
+  itemStars?: number[];
 }
 
 interface CombatBreakdownModalProps {
@@ -60,7 +61,8 @@ export const CombatBreakdownModal: React.FC<CombatBreakdownModalProps> = ({
                     color: unit.team === 'a' ? 'var(--color-team-ally)' : 'var(--color-team-enemy)',
                   }}
                 >
-                  {unit.team === 'a' ? '▲ ALLY' : '▼ ENEMY'} {'★'.repeat(unit.star)}
+                  {unit.team === 'a' ? '▲ ALLY' : '▼ ENEMY'}{' '}
+                  {unit.star >= 4 ? `★${unit.star}` : '★'.repeat(unit.star)}
                 </span>
                 <span className="text-[#9BA8C7]">·</span>
                 <span className="font-semibold" style={{ color: profile.color }}>
@@ -117,23 +119,31 @@ export const CombatBreakdownModal: React.FC<CombatBreakdownModalProps> = ({
 
         <div className="space-y-1.5">
           <div className="text-[11px] font-semibold text-[#9BA8C7]">
-            Equipped Items ({unit.items.length}/4)
+            Equipped Items ({unit.items.length}/{MAX_UNIT_ITEMS})
           </div>
           {unit.items.length === 0 ? (
             <div className="text-xs text-[#7D8BA8] italic">No items equipped during this fight.</div>
           ) : (
-            <div className="grid grid-cols-1 gap-1.5">
+            <div className="grid grid-cols-1 gap-1.5 max-h-48 overflow-y-auto pr-0.5">
               {unit.items.map((itId, i) => {
                 const it = ITEMS[itId];
                 if (!it) return null;
+                const iStar = Math.max(1, Math.min(5, Math.round(unit.itemStars?.[i] ?? 1)));
                 return (
                   <div
                     key={`${itId}_${i}`}
                     className="flex items-center gap-2.5 rounded-lg bg-[#0D1324] border border-white/10 px-3 py-2"
                   >
                     <ItemIcon id={it.id} size={15} color={it.color} className="shrink-0" />
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold text-[#F2EEE4]">{it.name}</div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-semibold text-[#F2EEE4] flex items-center gap-1.5">
+                        <span className="truncate">{it.name}</span>
+                        {iStar > 1 && (
+                          <span className="text-[10px] font-mono font-bold text-[#FFCB63] shrink-0">
+                            ★{iStar}
+                          </span>
+                        )}
+                      </div>
                       <div className="text-[10px] text-[#9BA8C7] truncate">{it.shortText}</div>
                     </div>
                   </div>

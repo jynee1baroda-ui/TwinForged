@@ -93,23 +93,47 @@ function assignTemplatePositions(
   };
 
   if (template === 'wall') {
-    const frontSlots: [number, number][] = [[3, 2], [3, 3], [3, 1], [3, 4], [3, 0], [3, 5]];
-    const backSlots: [number, number][] = [[5, 2], [5, 3], [5, 1], [5, 4], [4, 2], [4, 3]];
+    const frontSlots: [number, number][] = [
+      [3, 2], [3, 3], [3, 1], [3, 4], [3, 0], [3, 5],
+      [4, 2], [4, 3], [4, 1], [4, 4], [4, 0], [4, 5],
+    ];
+    const backSlots: [number, number][] = [
+      [5, 2], [5, 3], [5, 1], [5, 4], [5, 0], [5, 5],
+      [4, 2], [4, 3], [4, 1], [4, 4], [4, 0], [4, 5],
+    ];
     melee.forEach((u) => claim(u.uid, frontSlots));
     ranged.forEach((u) => claim(u.uid, backSlots));
   } else if (template === 'split') {
-    const frontSlots: [number, number][] = [[3, 0], [3, 5], [3, 1], [3, 4], [4, 0], [4, 5]];
-    const backSlots: [number, number][] = [[5, 0], [5, 5], [5, 1], [5, 4], [5, 2], [5, 3]];
+    const frontSlots: [number, number][] = [
+      [3, 0], [3, 5], [3, 1], [3, 4], [4, 0], [4, 5],
+      [4, 1], [4, 4], [3, 2], [3, 3], [4, 2], [4, 3],
+    ];
+    const backSlots: [number, number][] = [
+      [5, 0], [5, 5], [5, 1], [5, 4], [5, 2], [5, 3],
+      [4, 0], [4, 5], [4, 1], [4, 4], [4, 2], [4, 3],
+    ];
     melee.forEach((u) => claim(u.uid, frontSlots));
     ranged.forEach((u) => claim(u.uid, backSlots));
   } else if (template === 'corner') {
-    const frontSlots: [number, number][] = [[4, 1], [4, 2], [3, 1], [3, 2], [4, 0], [3, 0]];
-    const backSlots: [number, number][] = [[5, 0], [5, 1], [5, 2], [4, 3], [5, 3], [4, 4]];
+    const frontSlots: [number, number][] = [
+      [4, 1], [4, 2], [3, 1], [3, 2], [4, 0], [3, 0],
+      [3, 3], [4, 3], [3, 4], [4, 4], [3, 5], [4, 5],
+    ];
+    const backSlots: [number, number][] = [
+      [5, 0], [5, 1], [5, 2], [4, 3], [5, 3], [4, 4],
+      [5, 4], [4, 5], [5, 5], [4, 2], [4, 1], [4, 0],
+    ];
     melee.forEach((u) => claim(u.uid, frontSlots));
     ranged.forEach((u) => claim(u.uid, backSlots));
   } else {
-    const frontSlots: [number, number][] = [[3, 1], [3, 4], [3, 2], [3, 3], [3, 0], [3, 5]];
-    const backSlots: [number, number][] = [[4, 2], [4, 3], [4, 1], [4, 4], [5, 2], [5, 3]];
+    const frontSlots: [number, number][] = [
+      [3, 1], [3, 4], [3, 2], [3, 3], [3, 0], [3, 5],
+      [4, 1], [4, 4], [4, 2], [4, 3], [4, 0], [4, 5],
+    ];
+    const backSlots: [number, number][] = [
+      [4, 2], [4, 3], [4, 1], [4, 4], [5, 2], [5, 3],
+      [5, 1], [5, 4], [5, 0], [5, 5], [4, 0], [4, 5],
+    ];
     melee.forEach((u) => claim(u.uid, frontSlots));
     ranged.forEach((u) => claim(u.uid, backSlots));
   }
@@ -300,11 +324,13 @@ export const FormationLabModal: React.FC<FormationLabModalProps> = ({
                     onChange={(e) => setTestRound(Number(e.target.value))}
                     className="ml-1.5 bg-[#0B0E1A] border border-white/15 rounded px-1.5 py-0.5 text-[#F5B742]"
                   >
-                    {[2, 4, 6, 8, 10].map((r) => (
-                      <option key={r} value={r}>
-                        R{r}
-                      </option>
-                    ))}
+                    {Array.from(new Set([2, 4, 6, 8, 10, 12, 15, 20, 25, Math.max(3, round)]))
+                      .sort((a, b) => a - b)
+                      .map((r) => (
+                        <option key={r} value={r}>
+                          R{r}{r > 10 ? ` (T${Math.ceil(r / 10)})` : ''}
+                        </option>
+                      ))}
                   </select>
                 </span>
               </div>

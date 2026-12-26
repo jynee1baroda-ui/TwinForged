@@ -58,8 +58,8 @@ export interface TeamCompAnalysis {
   suggestions: string[];
 }
 
-const HEAL_CHAMP_IDS = new Set(['thorn_druid', 'timber_colossus', 'alley_blade']);
-const SHIELD_CHAMP_IDS = new Set(['iron_guard', 'bastion_paladin', 'sun_titan', 'citadel_warden']);
+const HEAL_CHAMP_IDS = new Set(['thorn_druid', 'dawn_cleric', 'timber_colossus', 'alley_blade']);
+const SHIELD_CHAMP_IDS = new Set(['iron_guard', 'bastion_paladin', 'sun_titan', 'citadel_warden', 'runic_sentinel', 'astral_valiant', 'crimson_fencer']);
 const CC_CHAMP_IDS = new Set(['stone_bruiser', 'frost_mage', 'citadel_warden']);
 
 export function analyzeCrownHexTeam(
@@ -82,11 +82,16 @@ export function analyzeCrownHexTeam(
     const def = CHAMP_BY_ID[u.defId];
     if (!def) continue;
     const role = getChampionRole(u.defId);
-    const starBoost = u.star === 3 ? 2.1 : u.star === 2 ? 1.45 : 1;
+    const starBoost = u.star >= 5 ? 3.5 : u.star === 4 ? 2.75 : u.star === 3 ? 2.1 : u.star === 2 ? 1.45 : 1;
     if (role === 'Tank') frontlineUnits += starBoost;
     else backlineUnits += starBoost;
     totalArmor += def.armor + u.items.reduce((s, it) => s + (ITEMS[it]?.stats.armor ?? 0), 0);
-    if (HEAL_CHAMP_IDS.has(u.defId) || SHIELD_CHAMP_IDS.has(u.defId) || u.items.some((it) => (ITEMS[it]?.stats.lifesteal ?? 0) > 0)) {
+    if (
+      HEAL_CHAMP_IDS.has(u.defId) ||
+      SHIELD_CHAMP_IDS.has(u.defId) ||
+      def.traits.includes('mender') ||
+      u.items.some((it) => (ITEMS[it]?.stats.lifesteal ?? 0) > 0)
+    ) {
       healSupportCount += 1;
     }
     if (CC_CHAMP_IDS.has(u.defId)) {
@@ -97,7 +102,7 @@ export function analyzeCrownHexTeam(
   const frontline = Math.min(100, Math.round((frontlineUnits / Math.max(1, Math.ceil(maxTeamSize * 0.45))) * 85));
   const backlineDps = Math.min(100, Math.round((backlineUnits / Math.max(1, Math.ceil(maxTeamSize * 0.45))) * 85));
   const defense = Math.min(100, Math.round((totalArmor / Math.max(60, board.length * 42)) * 90 + (traits.vanguard >= 2 ? 20 : 0)));
-  const healingSupport = Math.min(100, Math.round(healSupportCount * 42));
+  const healingSupport = Math.min(100, Math.round(healSupportCount * 38 + (traits.mender >= 2 ? 25 : 0)));
   const crowdControl = Math.min(100, Math.round(ccCount * 48));
 
   const missingRoles: string[] = [];
@@ -307,6 +312,14 @@ export function getBannerClashGearEffect(itemId: ItemId): {
       return { atkBonus: 1, hpBonus: 6, xpBonus: 1, perk: 'melon', summary: 'Relic: +1/+6, +1 XP & Melon Ward' };
     case 'phoenix_heart':
       return { atkBonus: 2, hpBonus: 6, xpBonus: 0, perk: 'honey', summary: 'Relic: +2/+6 & Honey Shield Bee' };
+    case 'seraph_chalice':
+      return { atkBonus: 2, hpBonus: 5, xpBonus: 1, perk: 'honey', summary: 'Relic: +2/+5, +1 XP & Honey Sustain' };
+    case 'eclipse_crown':
+      return { atkBonus: 6, hpBonus: 3, xpBonus: 0, perk: 'pike', summary: 'Relic: +6/+3 & Iron Pike' };
+    case 'immortal_aegis':
+      return { atkBonus: 1, hpBonus: 8, xpBonus: 0, perk: 'melon', summary: 'Relic: +1/+8 & Melon Ward' };
+    case 'chronos_hour':
+      return { atkBonus: 4, hpBonus: 2, xpBonus: 1, perk: 'horn', summary: 'Relic: +4/+2, +1 XP & War Horn' };
     default: {
       const def = ITEMS[itemId];
       const atk = def?.stats.ad ? Math.max(1, Math.round(def.stats.ad / 8)) : 1;
@@ -411,7 +424,8 @@ export function getArmoryItemCount(armory: Record<string, number>): number {
 
 export function getItemRecommendedRoles(itemId: ItemId): string {
   if (RELIC_ITEMS.includes(itemId)) {
-    return itemId === 'starlight_lance' || itemId === 'reaver_axe'
+    if (itemId === 'seraph_chalice' || itemId === 'chronos_hour') return 'Best on Healers, Mages & Supports';
+    return itemId === 'starlight_lance' || itemId === 'reaver_axe' || itemId === 'eclipse_crown'
       ? 'Best on Carries & Assassins'
       : 'Best on Frontline Tanks & Brawlers';
   }

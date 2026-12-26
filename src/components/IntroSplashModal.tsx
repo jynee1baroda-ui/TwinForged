@@ -29,24 +29,24 @@ export const IntroSplashModal: React.FC<IntroSplashModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[80] overlay-scrim flex items-center justify-center p-4 overflow-y-auto">
-      <div className="w-full max-w-2xl modal-frame rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl anim-toast-in border border-[#F5B742]/40 relative overflow-hidden">
-        {/* Background glow accent */}
-        <div className="absolute -top-24 -right-24 w-64 h-64 bg-[#F5B742]/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-24 -left-24 w-64 h-64 bg-[#36D399]/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="w-full max-w-2xl modal-frame rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl anim-toast-in border border-[#E7B04B]/40 relative overflow-hidden">
+        {/* Subtle warm lantern glow accent */}
+        <div className="absolute -top-24 -right-24 w-64 h-64 bg-[#E7B04B]/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-24 -left-24 w-64 h-64 bg-[#36D399]/8 rounded-full blur-3xl pointer-events-none" />
 
         {/* Header */}
         <div className="text-center space-y-2 relative z-10">
-          <div className="w-14 h-14 mx-auto rounded-2xl bg-[#F5B742]/18 border border-[#F5B742]/40 flex items-center justify-center shadow-[0_0_30px_rgba(245,183,66,0.3)]">
-            <Crown size={28} className="text-[#F5B742]" />
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-[#E7B04B]/18 border border-[#E7B04B]/45 flex items-center justify-center shadow-[0_0_24px_rgba(231,176,75,0.28)]">
+            <Crown size={28} className="text-[#E7B04B]" />
           </div>
-          <div className="text-xs font-mono uppercase tracking-widest text-[#F5B742]">
-            Twinforged Arena — Tactical Autobattler Suite
+          <div className="text-xs font-semibold text-[#E7B04B]">
+            Twinforge Arena · Tactical Strategy Suite
           </div>
-          <h1 className="font-display text-3xl sm:text-4xl font-bold text-[#ECE8DF] tracking-tight">
-            Choose Your Destiny
+          <h1 className="font-display text-3xl sm:text-4xl font-bold text-[#F5F1E8] tracking-tight">
+            Welcome to the Guildhall
           </h1>
-          <p className="text-xs sm:text-sm text-[#9BA8C7] max-w-md mx-auto leading-relaxed">
-            Forge legendary weapons, command tactical armies, activate trait synergies, and conquer the global leaderboards.
+          <p className="text-xs sm:text-sm text-[#A8B1C2] max-w-md mx-auto leading-relaxed">
+            Set your Commander name, pick your arena, and command your squad in solo runs, co-op matches, or 2-player duels.
           </p>
         </div>
 

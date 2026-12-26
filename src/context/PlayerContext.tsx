@@ -59,7 +59,7 @@ import {
 import { ITEMS, RELIC_ITEMS } from '../games/crownHex/data';
 import { sfx } from '../lib/audio';
 import { MatchRecord, SaveSlotEntry, clearLocalPlayerCache } from '../lib/storage';
-import { ItemId } from '../games/crownHex/types';
+import { ItemId, StarRank } from '../games/crownHex/types';
 import {
   ACHIEVEMENT_DEFS,
   AI_ARCHETYPE_BY_ID,
@@ -140,7 +140,7 @@ interface PlayerContextValue {
     won: boolean;
     units: {
       defId: string;
-      star: 1 | 2 | 3;
+      star: StarRank;
       damageDealt: number;
       healingDone: number;
       shieldsGranted: number;
@@ -808,7 +808,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       won: boolean;
       units: {
         defId: string;
-        star: 1 | 2 | 3;
+        star: StarRank;
         damageDealt: number;
         healingDone: number;
         shieldsGranted: number;
@@ -834,7 +834,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           kills: 0,
           maxStar: 1 as const,
         };
-        const maxStar = Math.max(prev.maxStar, u.star) as 1 | 2 | 3;
+        const maxStar = Math.max(prev.maxStar, u.star) as StarRank;
         nextMastery[u.defId] = {
           uses: prev.uses + 1,
           wins: prev.wins + (payload.won ? 1 : 0),

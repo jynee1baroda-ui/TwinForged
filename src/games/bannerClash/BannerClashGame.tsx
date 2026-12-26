@@ -1513,11 +1513,11 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
                 sfx.click();
                 setShowQuickGuide(true);
               }}
-              className="px-2.5 py-1.5 rounded-lg bg-[#1D2542] hover:bg-[#263156] border border-[#F5B742]/35 text-xs font-medium text-[#FFCB63] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-              title="Open Quick Merge & Provisions Guide"
+              className="px-2.5 py-1.5 rounded-lg bg-[#1C222D] hover:bg-[#252D3B] border border-[#E7B04B]/40 text-xs font-medium text-[#F2C76E] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+              title="Open Strategy Handbook (Merges, Provisions & AI)"
             >
               <HelpCircle size={13} />
-              <span className="hidden md:inline">Guide</span>
+              <span className="hidden md:inline">Handbook</span>
             </button>
             <button
               onClick={() => {
@@ -1614,8 +1614,8 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
           referrerPolicy="no-referrer"
           className="absolute inset-0 w-full h-full object-cover scale-[1.01]"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0A0E1B]/92 via-[#0C1226]/32 to-[#090D1A]/72" />
-        <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#080B16]/90 to-transparent pointer-events-none" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#101318]/86 via-[#101318]/26 to-[#101318]/58" />
+        <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#101318]/88 to-transparent pointer-events-none" />
 
         {/* Ambient Twilight Embers */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden z-[5]">

@@ -578,7 +578,7 @@ export const CodexView: React.FC = () => {
             </div>
             <h3 className="font-display text-2xl font-bold text-[#ECE8DF]">Boss Siege</h3>
             <p className="text-sm text-[#A6AEC0] leading-relaxed">
-              Fight through 6 escalating siege waves against armored bosses. Armor-piercing physical carries and magic Arcanists counter high-armor frontlines; place Vanguard tanks up front to soak AoE casts.
+              Fight through 12 escalating siege waves against armored bosses (plus Endless Tier scaling). Armor-piercing physical carries and magic Arcanists counter high-armor frontlines; place Vanguard and Mender units to sustain through AoE casts.
             </p>
           </div>
           <div className="card-surface rounded-xl p-5 space-y-2.5 border-[#36D399]/35">

@@ -9,7 +9,7 @@ import {
   computeAuthoritativeUnitStats,
   getTraitTierIndex,
 } from '../games/crownHex/data';
-import { CombatSnapshot, ItemId, OwnedUnit, TraitId } from '../games/crownHex/types';
+import { CombatSnapshot, ItemId, OwnedUnit, StarRank, TraitId } from '../games/crownHex/types';
 
 /* ------------------------------------------------------------------ */
 /* 1. COMBAT BEHAVIOR PROFILES & UNIT SPECIALIZATION INSIGHTS         */
@@ -79,10 +79,15 @@ const UNIT_BEHAVIOR_MAP: Record<string, BehaviorProfileId> = {
   bastion_paladin: 'protective',
   citadel_warden: 'protective',
   sun_titan: 'protective',
+  runic_sentinel: 'protective',
+  astral_valiant: 'protective',
+  crimson_fencer: 'defensive',
   stone_bruiser: 'defensive',
   timber_colossus: 'defensive',
   frost_mage: 'defensive',
   thorn_druid: 'support',
+  dawn_cleric: 'support',
+  chrono_scholar: 'support',
   fenrir_alpha: 'support',
   alley_blade: 'opportunistic',
   viper_stalker: 'opportunistic',
@@ -228,10 +233,11 @@ export function getUnitStrategicInsight(defId: string): UnitStrategicInsight {
 
 export function previewUnitStatsWithItems(
   defId: string,
-  star: 1 | 2 | 3,
-  items: ItemId[]
+  star: StarRank,
+  items: ItemId[],
+  itemStars?: number[]
 ): { hp: number; ad: number; armor: number; as: number; spPct: number; critPct: number; dodgePct: number } {
-  const s = computeAuthoritativeUnitStats(defId, star, items);
+  const s = computeAuthoritativeUnitStats(defId, star, items, undefined, [], itemStars);
   return {
     hp: s.maxHp,
     ad: s.ad,
@@ -385,70 +391,90 @@ export function generateArchetypeArmy(
   scaleRound: number,
   playerBoardUnits: OwnedUnit[] = []
 ): OwnedUnit[] {
-  const tierStar: 1 | 2 | 3 = scaleRound >= 10 ? 3 : scaleRound >= 6 ? 2 : 1;
-  const subStar: 1 | 2 = scaleRound >= 5 ? 2 : 1;
+  const leadStar: StarRank =
+    scaleRound >= 28 ? 5 : scaleRound >= 20 ? 4 : scaleRound >= 12 ? 3 : scaleRound >= 5 ? 2 : 1;
+  const midStar: StarRank =
+    scaleRound >= 30 ? 5 : scaleRound >= 22 ? 4 : scaleRound >= 14 ? 3 : scaleRound >= 6 ? 2 : 1;
+  const subStar: StarRank =
+    scaleRound >= 26 ? 3 : scaleRound >= 10 ? 2 : 1;
+  const gearStar = scaleRound >= 28 ? 4 : scaleRound >= 22 ? 3 : scaleRound >= 15 ? 2 : 1;
+  const targetCount =
+    scaleRound <= 2
+      ? 2
+      : scaleRound <= 4
+      ? 3
+      : scaleRound <= 5
+      ? 4
+      : scaleRound <= 7
+      ? 5
+      : scaleRound <= 11
+      ? 6
+      : Math.min(13, 6 + Math.floor((scaleRound - 10) * 0.5));
+
   const mk = (
     idx: number,
     defId: string,
     row: number,
     col: number,
-    star: 1 | 2 | 3,
+    star: StarRank,
     items: ItemId[] = []
   ): OwnedUnit => ({
     uid: `arch_${archetypeId}_${scaleRound}_${idx}`,
     defId,
     star,
     items,
+    itemStars: gearStar > 1 && items.length > 0 ? items.map(() => gearStar) : undefined,
     boardPos: { row, col },
     benchSlot: null,
   });
 
+  let units: OwnedUnit[];
+
   switch (archetypeId) {
     case 'bulwark': {
-      const units = [
-        mk(0, 'iron_guard', 2, 1, subStar, scaleRound >= 4 ? ['aegis'] : ['mail']),
-        mk(1, 'bastion_paladin', 2, 2, subStar, scaleRound >= 5 ? ['thorn_crown'] : []),
-        mk(2, 'stone_bruiser', 2, 3, subStar, scaleRound >= 6 ? ['titan_plate'] : []),
-        mk(3, 'oak_archer', 0, 1, subStar, []),
-        mk(4, 'gale_marksman', 0, 3, subStar, ['bow']),
-        mk(5, 'timber_colossus', 2, 4, 1, []),
+      units = [
+        mk(0, 'iron_guard', 2, 1, leadStar, scaleRound >= 6 ? ['aegis'] : scaleRound >= 4 ? ['mail'] : []),
+        mk(1, 'bastion_paladin', 2, 2, midStar, scaleRound >= 6 ? ['thorn_crown'] : []),
+        mk(2, 'stone_bruiser', 2, 3, midStar, scaleRound >= 6 ? ['titan_plate'] : []),
+        mk(3, 'oak_archer', 0, 1, midStar, scaleRound >= 6 ? ['bow'] : []),
+        mk(4, 'gale_marksman', 0, 3, midStar, scaleRound >= 6 ? ['stormbow'] : ['bow']),
+        mk(5, 'timber_colossus', 2, 4, subStar, scaleRound >= 10 ? ['aegis'] : []),
       ];
-      if (scaleRound >= 8) units.push(mk(6, 'sun_titan', 1, 2, subStar, ['warden_banner']));
-      return units.slice(0, Math.min(units.length, Math.max(2, 3 + Math.floor(scaleRound / 2))));
+      if (scaleRound >= 9) units.push(mk(6, 'sun_titan', 1, 2, midStar, ['warden_banner']));
+      break;
     }
     case 'swarm': {
-      const units = [
-        mk(0, 'alley_blade', 2, 0, subStar, scaleRound >= 4 ? ['zephyr_edge'] : ['blade']),
-        mk(1, 'viper_stalker', 2, 5, subStar, scaleRound >= 5 ? ['lifedrinker'] : ['blade']),
-        mk(2, 'fenrir_alpha', 2, 2, subStar, scaleRound >= 6 ? ['reaver_axe'] : ['blade']),
-        mk(3, 'stone_bruiser', 2, 3, subStar, scaleRound >= 6 ? ['titan_plate'] : []),
-        mk(4, 'oak_archer', 0, 1, subStar, scaleRound >= 5 ? ['stormbow'] : ['bow']),
-        mk(5, 'gale_marksman', 0, 4, subStar, ['bow']),
+      units = [
+        mk(0, 'alley_blade', 2, 0, leadStar, scaleRound >= 6 ? ['zephyr_edge'] : scaleRound >= 4 ? ['blade'] : []),
+        mk(1, 'viper_stalker', 2, 5, midStar, scaleRound >= 6 ? ['lifedrinker', 'blade'] : []),
+        mk(2, 'fenrir_alpha', 2, 2, midStar, scaleRound >= 6 ? ['reaver_axe', 'bow'] : ['blade']),
+        mk(3, 'oak_archer', 0, 1, leadStar, scaleRound >= 6 ? ['stormbow'] : ['bow']),
+        mk(4, 'stone_bruiser', 2, 3, midStar, scaleRound >= 6 ? ['titan_plate', 'blade'] : ['mail']),
+        mk(5, 'gale_marksman', 0, 4, subStar, scaleRound >= 10 ? ['stormbow'] : []),
       ];
-      return units.slice(0, Math.min(6, Math.max(2, 3 + Math.floor((scaleRound + 1) / 2))));
+      break;
     }
     case 'executioner': {
-      const units = [
-        mk(0, 'stone_bruiser', 2, 2, subStar, scaleRound >= 4 ? ['phantom_mail'] : ['mail']),
-        mk(1, 'alley_blade', 1, 0, subStar, scaleRound >= 5 ? ['lifedrinker'] : ['blade']),
-        mk(2, 'viper_stalker', 1, 5, subStar, scaleRound >= 5 ? ['zephyr_edge'] : []),
-        mk(3, 'night_reaper', 1, 3, subStar, scaleRound >= 6 ? ['sunblade'] : []),
-        mk(4, 'gale_marksman', 0, 2, subStar, scaleRound >= 6 ? ['starlight_lance'] : ['bow']),
+      units = [
+        mk(0, 'stone_bruiser', 2, 2, leadStar, scaleRound >= 7 ? ['phantom_mail'] : ['mail']),
+        mk(1, 'alley_blade', 1, 0, midStar, scaleRound >= 7 ? ['lifedrinker'] : ['blade']),
+        mk(2, 'viper_stalker', 1, 5, subStar, scaleRound >= 7 ? ['zephyr_edge'] : []),
+        mk(3, 'gale_marksman', 0, 2, midStar, scaleRound >= 7 ? ['starlight_lance'] : scaleRound >= 6 ? ['sunblade'] : ['bow']),
+        mk(4, 'night_reaper', 1, 3, midStar, scaleRound >= 8 ? ['reaver_axe'] : []),
+        mk(5, 'sky_valkyrie', 0, 4, subStar, scaleRound >= 10 ? ['stormbow'] : []),
       ];
-      if (scaleRound >= 8) units.push(mk(5, 'sky_valkyrie', 0, 4, 2, ['stormbow']));
-      return units.slice(0, Math.min(units.length, Math.max(2, 3 + Math.floor(scaleRound / 2))));
+      break;
     }
     case 'arcanist': {
-      const units = [
-        mk(0, 'iron_guard', 2, 2, subStar, scaleRound >= 4 ? ['aegis'] : ['mail']),
-        mk(1, 'bastion_paladin', 2, 3, subStar, []),
-        mk(2, 'ember_initiate', 0, 1, 1, []),
-        mk(3, 'frost_mage', 0, 2, subStar, scaleRound >= 5 ? ['spell_surge'] : ['rod']),
-        mk(4, 'storm_caller', 0, 4, 1, scaleRound >= 6 ? ['spell_surge'] : []),
-        mk(5, 'void_arcanist', 0, 5, 1, []),
+      units = [
+        mk(0, 'iron_guard', 2, 2, leadStar, scaleRound >= 6 ? ['aegis'] : ['mail']),
+        mk(1, 'bastion_paladin', 2, 3, subStar, scaleRound >= 8 ? ['warden_banner'] : []),
+        mk(2, 'ember_initiate', 0, 1, subStar, scaleRound >= 8 ? ['rod'] : []),
+        mk(3, 'frost_mage', 0, 2, midStar, scaleRound >= 6 ? ['spell_surge'] : []),
+        mk(4, 'storm_caller', 0, 4, subStar, scaleRound >= 7 ? ['rabadon'] : []),
+        mk(5, 'void_arcanist', 0, 5, subStar, scaleRound >= 10 ? ['phoenix_heart'] : []),
       ];
-      if (scaleRound >= 8) units.push(mk(6, 'void_arcanist', 0, 5, 2, ['phoenix_heart']));
-      return units.slice(0, Math.min(units.length, Math.max(2, 3 + Math.floor(scaleRound / 2))));
+      break;
     }
     case 'tactician': {
       const playerCarries = playerBoardUnits.filter((u) => (CHAMP_BY_ID[u.defId]?.range ?? 1) >= 2);
@@ -457,33 +483,67 @@ export function generateArchetypeArmy(
       const mirrorTankCol = Math.min(BOARD_SIZE - 1, Math.max(0, carryCol));
       const flankCol = carryCol >= 3 ? 0 : 5;
 
-      const units = [
-        mk(0, 'bastion_paladin', 2, mirrorTankCol, subStar, scaleRound >= 4 ? ['aegis'] : ['mail']),
-        mk(1, 'citadel_warden', 2, mirrorTankCol === 2 ? 3 : 2, 1, []),
-        mk(2, 'viper_stalker', 1, flankCol, 1, []),
-        mk(3, 'frost_mage', 0, carryCol >= 3 ? 4 : 1, subStar, []),
-        mk(4, 'gale_marksman', 0, mirrorTankCol, subStar, ['bow']),
-        mk(5, 'thorn_druid', 0, flankCol === 0 ? 1 : 4, 1, scaleRound >= 8 ? ['rabadon'] : []),
+      units = [
+        mk(0, 'bastion_paladin', 2, mirrorTankCol, leadStar, scaleRound >= 6 ? ['aegis'] : ['mail']),
+        mk(1, 'citadel_warden', 2, mirrorTankCol === 2 ? 3 : 2, subStar, scaleRound >= 7 ? ['phantom_mail'] : []),
+        mk(2, 'viper_stalker', 1, flankCol, subStar, scaleRound >= 7 ? ['zephyr_edge'] : []),
+        mk(3, 'frost_mage', 0, carryCol >= 3 ? 4 : 1, midStar, scaleRound >= 7 ? ['spell_surge'] : []),
+        mk(4, 'gale_marksman', 0, mirrorTankCol, subStar, scaleRound >= 7 ? ['bow'] : []),
+        mk(5, 'thorn_druid', 0, flankCol === 0 ? 1 : 4, subStar, scaleRound >= 9 ? ['rabadon'] : []),
       ];
-      return units.slice(0, Math.min(units.length, Math.max(2, 3 + Math.floor(scaleRound / 2))));
+      break;
     }
     case 'commander':
     default: {
-      const units = [
-        mk(0, 'bastion_paladin', 2, 2, subStar, scaleRound >= 4 ? ['aegis'] : ['mail']),
-        mk(1, 'citadel_warden', 2, 3, subStar, scaleRound >= 5 ? ['phantom_mail'] : ['mail']),
-        mk(2, 'stone_bruiser', 2, 1, subStar, scaleRound >= 6 ? ['thorn_crown'] : []),
-        mk(3, 'thorn_druid', 0, 1, subStar, scaleRound >= 5 ? ['spell_surge'] : []),
-        mk(4, 'gale_marksman', 0, 3, subStar, scaleRound >= 6 ? ['stormbow'] : ['bow']),
-        mk(5, 'frost_mage', 0, 5, 2, ['rabadon']),
+      units = [
+        mk(0, 'bastion_paladin', 2, 2, leadStar, scaleRound >= 6 ? ['aegis', 'thorn_crown'] : ['mail']),
+        mk(1, 'stone_bruiser', 2, 3, midStar, scaleRound >= 6 ? ['titan_plate'] : []),
+        mk(2, 'thorn_druid', 0, 1, midStar, scaleRound >= 6 ? ['spell_surge'] : []),
+        mk(3, 'gale_marksman', 0, 3, leadStar, scaleRound >= 6 ? ['stormbow'] : ['bow']),
+        mk(4, 'frost_mage', 0, 5, midStar, scaleRound >= 6 ? ['rabadon'] : []),
+        mk(5, 'citadel_warden', 2, 1, subStar, scaleRound >= 8 ? ['phantom_mail'] : []),
       ];
-      if (scaleRound >= 8) {
-        units[0] = mk(0, 'sun_titan', 2, 2, subStar, ['warden_banner']);
-        units[4] = mk(4, 'sky_valkyrie', 0, 3, subStar, ['starlight_lance']);
+      if (scaleRound >= 9) {
+        units[0] = mk(0, 'sun_titan', 2, 2, leadStar, ['warden_banner']);
+        units[3] = mk(3, 'sky_valkyrie', 0, 3, midStar, ['starlight_lance']);
       }
-      return units.slice(0, Math.min(units.length, Math.max(2, 3 + Math.floor(scaleRound / 2))));
+      break;
     }
   }
+
+  const baseSquad = units.slice(0, Math.min(units.length, targetCount));
+
+  if (targetCount > baseSquad.length) {
+    const extraReinforcements: Array<[string, number, number, ItemId[]]> = [
+      ['dawn_cleric', 1, 1, ['seraph_chalice']],
+      ['astral_valiant', 2, 4, ['eclipse_crown']],
+      ['runic_sentinel', 2, 0, ['immortal_aegis']],
+      ['chrono_scholar', 0, 2, ['chronos_hour']],
+      ['crimson_fencer', 1, 4, ['reaver_axe']],
+      ['void_arcanist', 0, 0, ['rabadon', 'spell_surge']],
+      ['sun_titan', 1, 2, ['warden_banner', 'aegis']],
+      ['fenrir_alpha', 1, 5, ['stormbow', 'lifedrinker']],
+      ['citadel_warden', 2, 5, ['titan_plate', 'thorn_crown']],
+      ['sky_valkyrie', 0, 4, ['starlight_lance', 'eclipse_crown']],
+    ];
+    const needed = Math.min(extraReinforcements.length, targetCount - baseSquad.length);
+    const used = new Set(baseSquad.map((u) => `${u.boardPos?.row},${u.boardPos?.col}`));
+    for (let i = 0; i < needed; i++) {
+      const [defId, prefR, prefC, items] = extraReinforcements[i];
+      let r = prefR;
+      let c = prefC;
+      let guard = 0;
+      while (used.has(`${r},${c}`) && guard < 18) {
+        c = (c + 1) % BOARD_SIZE;
+        if (guard % 6 === 5) r = (r + 1) % 3;
+        guard++;
+      }
+      used.add(`${r},${c}`);
+      baseSquad.push(mk(10 + i, defId, r, c, midStar, items));
+    }
+  }
+
+  return baseSquad;
 }
 
 /* ------------------------------------------------------------------ */
@@ -497,7 +557,7 @@ export interface UnitMasteryStats {
   healingDone: number;
   shieldsGranted: number;
   kills: number;
-  maxStar: 1 | 2 | 3;
+  maxStar: StarRank;
 }
 
 export interface MasteryTierInfo {
@@ -515,7 +575,7 @@ export function getUnitMasteryInfo(stats?: Partial<UnitMasteryStats>): MasteryTi
   const wins = stats?.wins ?? 0;
   const kills = stats?.kills ?? 0;
   const maxStar = stats?.maxStar ?? 1;
-  const score = uses * 2 + wins * 4 + kills + (maxStar === 3 ? 10 : maxStar === 2 ? 3 : 0);
+  const score = uses * 2 + wins * 4 + kills + (maxStar >= 4 ? 18 : maxStar === 3 ? 10 : maxStar === 2 ? 3 : 0);
 
   if (score >= 70) {
     return {
@@ -608,11 +668,14 @@ export function getEquipmentSetInteraction(items: ItemId[]): string | null {
   if ((has('rabadon') || has('phoenix_heart')) && has('spell_surge')) {
     return 'Combo: Arcane Overdrive — early mana triggers rapid SP-boosted casts.';
   }
-  if ((has('aegis') || has('warden_banner')) && (has('thorn_crown') || has('titan_plate'))) {
+  if ((has('aegis') || has('warden_banner') || has('immortal_aegis')) && (has('thorn_crown') || has('titan_plate'))) {
     return 'Combo: Unbreakable Bastion — armor stacks reduce hits while thorns reflect physical dives.';
   }
-  if (has('lifedrinker') && has('reaver_axe')) {
-    return 'Combo: Dual Drain (40% Lifesteal) — sustains flankers through sustained duels.';
+  if ((has('lifedrinker') || has('seraph_chalice')) && has('reaver_axe')) {
+    return 'Combo: Dual Drain (38% Lifesteal) — sustains flankers & healers through sustained duels.';
+  }
+  if (has('eclipse_crown') && (has('chronos_hour') || has('starlight_lance'))) {
+    return 'Combo: Astral Hypercarry — rapid attack tempo & spell bursts shred late-ladder squads.';
   }
   return 'Multi-gear synergy active — combined stats stack multiplicatively in combat.';
 }

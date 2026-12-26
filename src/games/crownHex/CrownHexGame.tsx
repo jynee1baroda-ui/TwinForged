@@ -46,7 +46,9 @@ import { FormationLabModal, SavedFormationEntry } from '../../components/Formati
 import { QuickPlayGuide } from '../../components/QuickPlayGuide';
 import { SaveLoadModal } from '../../components/SaveLoadModal';
 import { ItemIcon, TraitIcon, UnitEmblem } from '../../components/UnitArt';
+import { BoonTooltip } from '../../components/BoonTooltip';
 import { ItemTooltip } from '../../components/ItemTooltip';
+import { TraitTooltip } from '../../components/TraitTooltip';
 import { CrownHexLoadoutTooltip } from '../../components/UnitEquipmentTooltip';
 import { usePlayer } from '../../context/PlayerContext';
 import { ASSETS } from '../../lib/assets';
@@ -98,6 +100,11 @@ import {
   COMPONENT_ITEMS,
   CRAFTED_ITEMS,
   ITEMS,
+  MAX_BOARD_SLOTS,
+  MAX_COMMANDER_LEVEL,
+  MAX_ITEM_STAR,
+  MAX_UNIT_ITEMS,
+  MAX_UNIT_STAR,
   RELIC_ITEMS,
   RIVAL_NAMES,
   SHOP_ODDS,
@@ -107,9 +114,14 @@ import {
   generateAiArmy,
   getActiveTraitCounts,
   getBossSiegeWave,
+  getHpFortifyCost,
+  getItemStarMultiplier,
+  getItemUpgradeCost,
+  getLadderTierInfo,
   getPvEWave,
   getSellValue,
   getTraitTierIndex,
+  getUnitAscendCost,
   isPvERound,
   rollShop,
 } from './data';
@@ -120,6 +132,7 @@ import {
   ItemId,
   OwnedUnit,
   RoundSummary,
+  StarRank,
   TraitId,
 } from './types';
 
@@ -144,6 +157,12 @@ type Phase =
 let uidSeq = 0;
 const nextUid = () => `u_${++uidSeq}_${Math.random().toString(36).slice(2, 6)}`;
 
+const getStashItemStars = (cmd: CommanderState): number[] =>
+  cmd.items.map((_, i) => cmd.itemStars?.[i] ?? 1);
+
+const getUnitItemStars = (u: OwnedUnit): number[] =>
+  u.items.map((_, i) => u.itemStars?.[i] ?? 1);
+
 function createCommander(
   id: string,
   name: string,
@@ -159,6 +178,7 @@ function createCommander(
     isPlayer2,
     hp: 100,
     maxHp: 100,
+    hpUpgrades: 0,
     gold: startingGold,
     level: startingLevel,
     xp: 0,
@@ -169,6 +189,7 @@ function createCommander(
     units: [],
     bench: Array(BENCH_SIZE).fill(null),
     items: ['blade', 'mail'],
+    itemStars: [1, 1],
     shop: rollShop(startingLevel),
     shopLocked: false,
     freeRerolls: 0,
@@ -191,7 +212,7 @@ function tryAutoMerge(units: OwnedUnit[], bench: (string | null)[]): {
     didMerge = false;
     const groups = new Map<string, OwnedUnit[]>();
     for (const u of nextUnits) {
-      if (u.star >= 3) continue;
+      if (u.star >= MAX_UNIT_STAR) continue;
       const key = `${u.defId}_${u.star}`;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key)!.push(u);
@@ -208,19 +229,24 @@ function tryAutoMerge(units: OwnedUnit[], bench: (string | null)[]): {
         const keep = sorted[0];
         const consumed = [sorted[1], sorted[2]];
         const combinedItems: ItemId[] = [...keep.items];
+        const combinedStars: number[] = [...getUnitItemStars(keep)];
         for (const c of consumed) {
-          for (const it of c.items) {
-            if (combinedItems.length < 4) combinedItems.push(it);
-          }
+          const cStars = getUnitItemStars(c);
+          c.items.forEach((it, idx) => {
+            if (combinedItems.length < MAX_UNIT_ITEMS) {
+              combinedItems.push(it);
+              combinedStars.push(cStars[idx] ?? 1);
+            }
+          });
         }
-        const upgradedStar = (keep.star + 1) as 2 | 3;
+        const upgradedStar = Math.min(MAX_UNIT_STAR, keep.star + 1) as StarRank;
         const consumedIds = new Set(consumed.map((c) => c.uid));
 
         nextUnits = nextUnits
           .filter((u) => !consumedIds.has(u.uid))
           .map((u) =>
             u.uid === keep.uid
-              ? { ...u, star: upgradedStar, items: combinedItems }
+              ? { ...u, star: upgradedStar, items: combinedItems, itemStars: combinedStars }
               : u
           );
         nextBench = nextBench.map((id) => (id && consumedIds.has(id) ? null : id));
@@ -235,23 +261,85 @@ function tryAutoMerge(units: OwnedUnit[], bench: (string | null)[]): {
   return { units: nextUnits, bench: nextBench, mergedNames };
 }
 
+function findAscendDuplicate(units: OwnedUnit[], target: OwnedUnit): OwnedUnit | undefined {
+  const candidates = units.filter(
+    (u) =>
+      u.uid !== target.uid &&
+      u.defId === target.defId &&
+      ((!u.boardPos && u.star <= target.star) || u.star === 1)
+  );
+  if (candidates.length === 0) return undefined;
+  return candidates.sort((a, b) => {
+    const aBench = a.boardPos ? 1 : 0;
+    const bBench = b.boardPos ? 1 : 0;
+    if (aBench !== bBench) return aBench - bBench;
+    if (a.star !== b.star) return a.star - b.star;
+    return a.items.length - b.items.length;
+  })[0];
+}
+
+function rollAssistedShop(cmd: CommanderState): { shop: string[]; dryRolls: number } {
+  const star1Counts = new Map<string, number>();
+  const boardUpgrades = new Set<string>();
+  const allUpgrades = new Set<string>();
+
+  for (const u of cmd.units) {
+    if (u.star < MAX_UNIT_STAR) {
+      allUpgrades.add(u.defId);
+      if (u.boardPos) boardUpgrades.add(u.defId);
+    }
+    if (u.star === 1) {
+      star1Counts.set(u.defId, (star1Counts.get(u.defId) ?? 0) + 1);
+    }
+  }
+
+  const pairDefIds = Array.from(
+    new Set([
+      ...Array.from(star1Counts.entries())
+        .filter(([, n]) => n >= 2)
+        .map(([id]) => id),
+      ...Array.from(boardUpgrades),
+      ...Array.from(allUpgrades),
+    ])
+  );
+
+  const boostDefIds = Array.from(
+    new Set([
+      ...Array.from(star1Counts.entries())
+        .filter(([, n]) => n >= 1)
+        .map(([id]) => id),
+      ...Array.from(boardUpgrades),
+    ])
+  );
+
+  const shop = rollShop(cmd.level, 5, {
+    pairDefIds,
+    boostDefIds,
+    dryRolls: cmd.dryRolls ?? 0,
+  });
+  const hitUpgrade = shop.some((id) => allUpgrades.has(id));
+  return { shop, dryRolls: hitUpgrade ? 0 : (cmd.dryRolls ?? 0) + 1 };
+}
+
 function addXpToCommander(cmd: CommanderState, amount: number): CommanderState {
   const startLevel = cmd.level;
   let { level, xp } = cmd;
   xp += amount;
-  while (level < 10 && xp >= (XP_TO_NEXT_LEVEL[level] ?? 999)) {
+  while (level < MAX_COMMANDER_LEVEL && xp >= (XP_TO_NEXT_LEVEL[level] ?? 999)) {
     xp -= XP_TO_NEXT_LEVEL[level];
     level += 1;
   }
-  if (level >= 10) xp = 0;
+  if (level >= MAX_COMMANDER_LEVEL) xp = 0;
   const levelsGained = Math.max(0, level - startLevel);
-  // Modest HP recovery on each level-up (+4 HP per level, capped at maxHp)
+  // Modest HP + Max HP growth on each Commander level-up (+2 Max HP & +4 HP heal per level)
+  const nextMaxHp = cmd.maxHp + levelsGained * 2;
   const levelHeal = levelsGained * 4;
   return {
     ...cmd,
     level,
     xp,
-    hp: levelHeal > 0 ? Math.min(cmd.maxHp, cmd.hp + levelHeal) : cmd.hp,
+    maxHp: nextMaxHp,
+    hp: levelHeal > 0 ? Math.min(nextMaxHp, cmd.hp + levelHeal) : cmd.hp,
   };
 }
 
@@ -269,6 +357,8 @@ const STAR_COLORS: Record<number, string> = {
   1: '#C5CAD4',
   2: '#7CB8F5',
   3: '#F0BC5A',
+  4: '#C084FC',
+  5: '#7CE8FF',
 };
 
 const COST_COLORS: Record<number, string> = {
@@ -282,6 +372,7 @@ interface UndoSnapshot {
   units: OwnedUnit[];
   bench: (string | null)[];
   items: ItemId[];
+  itemStars: number[];
   armoryUsed?: ItemId;
 }
 
@@ -309,6 +400,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
 }) => {
   const {
     preferences,
+    updatePreferences,
     recordMatchOutcome,
     syncSaveSlot,
     consumeArmoryItem,
@@ -333,6 +425,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
   const [showNewGameConfirm, setShowNewGameConfirm] = useState<boolean>(false);
 
   const [round, setRound] = useState<number>(1);
+  const [endlessMode, setEndlessMode] = useState<boolean>(false);
   const [activePlayerIdx, setActivePlayerIdx] = useState<0 | 1>(0);
   const [commanders, setCommanders] = useState<CommanderState[]>([]);
   const [currentOpponentId, setCurrentOpponentId] = useState<string>('pve');
@@ -349,6 +442,8 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
     tone: 'combat' | 'prep' | 'merge' | 'relic';
   } | null>(null);
   const [forgeTab, setForgeTab] = useState<'stash' | 'armory'>('stash');
+  const [stashSort, setStashSort] = useState<'default' | 'star' | 'rarity'>('default');
+  const [stashForgeOnly, setStashForgeOnly] = useState<boolean>(false);
   const [rightTab, setRightTab] = useState<'standings' | 'scout' | 'coach' | 'damage' | 'log'>('standings');
   const [augmentChoices, setAugmentChoices] = useState<AugmentDef[]>([]);
 
@@ -436,14 +531,33 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
       if (curMode === 'siege') {
         setCurrentOpponentId('pve');
         setActiveArchetypeId(null);
-        setEnemyPreview(getBossSiegeWave(Math.min(6, r)));
+        if (r <= 12) {
+          setEnemyPreview(getBossSiegeWave(r));
+        } else {
+          const endlessTier = Math.floor((r - 1) / 12);
+          const base = getBossSiegeWave(((r - 1) % 6) + 7);
+          setEnemyPreview(
+            base.map((u) => ({
+              ...u,
+              star: Math.min(MAX_UNIT_STAR, u.star + endlessTier) as StarRank,
+              itemStars: (u.itemStars ?? u.items.map(() => 1)).map((s) =>
+                Math.min(MAX_ITEM_STAR, s + endlessTier)
+              ),
+            }))
+          );
+        }
         return;
       }
       if (curMode === 'ladder') {
-        const arch = AI_ARCHETYPES[Math.min(AI_ARCHETYPES.length - 1, Math.max(0, r - 1))];
+        const tierInfo = getLadderTierInfo(r);
+        const archIdx = tierInfo.isTierBoss
+          ? AI_ARCHETYPES.length - 1
+          : (tierInfo.runInTier - 1) % AI_ARCHETYPES.length;
+        const arch = AI_ARCHETYPES[archIdx];
         setCurrentOpponentId(`arch_${arch.id}`);
         setActiveArchetypeId(arch.id);
-        const scaleR = diff === 'veteran' ? r + 1 : diff === 'practice' ? Math.max(1, r - 1) : r;
+        const diffAdj = diff === 'veteran' ? 2 : diff === 'practice' ? -1 : 0;
+        const scaleR = Math.max(1, (tierInfo.tier - 1) * 10 + tierInfo.runInTier + diffAdj);
         setEnemyPreview(generateArchetypeArmy(arch.id, scaleR, allyBoard));
         return;
       }
@@ -457,14 +571,14 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
       if (aliveRivals.length === 0) {
         setCurrentOpponentId('pve');
         setActiveArchetypeId(null);
-        setEnemyPreview(getPvEWave(10));
+        setEnemyPreview(getPvEWave(r >= 15 ? r : 10));
         return;
       }
       const opp = aliveRivals[(r - 1) % aliveRivals.length];
       setCurrentOpponentId(opp.id);
       const rivalArch = getRivalArchetype(opp.name);
       setActiveArchetypeId(rivalArch.id);
-      const effectiveRound = diff === 'veteran' ? r : diff === 'practice' ? Math.max(1, r - 1) : r;
+      const effectiveRound = diff === 'veteran' ? r + 1 : diff === 'practice' ? Math.max(1, r - 1) : r;
       const army =
         rivalArch.id === 'tactician' || r >= 4
           ? generateArchetypeArmy(rivalArch.id, effectiveRound, allyBoard)
@@ -487,6 +601,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
       runIdRef.current = nextRunId;
       setMode(selectedMode);
       setDifficulty(selectedDifficulty);
+      setEndlessMode(false);
       const startGold =
         selectedMode === 'siege' || selectedMode === 'ladder'
           ? 18
@@ -515,6 +630,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
         defId: 'iron_guard',
         star: 1,
         items: [],
+        itemStars: [],
         boardPos: { row: 3, col: 2 },
         benchSlot: null,
       };
@@ -529,6 +645,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
             defId: 'iron_guard',
             star: 1,
             items: [],
+            itemStars: [],
             boardPos: { row: 3, col: 3 },
             benchSlot: null,
           },
@@ -567,7 +684,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
       prepareEnemyForRound(1, cmds, selectedMode, selectedDifficulty, [starter]);
       setPhase('PREP');
       if (selectedMode === 'ladder') {
-        flashBanner('AI Ladder Tier 1', `${AI_ARCHETYPES[0].name} — ${AI_ARCHETYPES[0].identity}`, 'prep');
+        flashBanner('Ladder Tier 1 · Run 1/10', `${AI_ARCHETYPES[0].name} — ${AI_ARCHETYPES[0].identity}`, 'prep');
       } else if (archived) {
         showToast('Previous run safely archived in Saves');
       }
@@ -665,7 +782,9 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
     [activePlayerIdx]
   );
 
-  const maxTeamSize = activeCommander ? activeCommander.level + activeCommander.bonusTeamSize : 2;
+  const maxTeamSize = activeCommander
+    ? Math.min(MAX_BOARD_SLOTS, activeCommander.level + activeCommander.bonusTeamSize)
+    : 2;
   const boardUnits = useMemo(
     () => (activeCommander ? activeCommander.units.filter((u) => u.boardPos !== null) : []),
     [activeCommander]
@@ -695,10 +814,12 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
       units: cmd.units.map((u) => ({
         ...u,
         items: [...u.items],
+        itemStars: [...getUnitItemStars(u)],
         boardPos: u.boardPos ? { ...u.boardPos } : null,
       })),
       bench: [...cmd.bench],
       items: [...cmd.items],
+      itemStars: [...getStashItemStars(cmd)],
       armoryUsed,
     };
     setPlacementUndoStack((prev) => [snap, ...prev].slice(0, 15));
@@ -713,6 +834,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
       units: top.units,
       bench: top.bench,
       items: top.items,
+      itemStars: top.itemStars,
     }));
     if (top.armoryUsed) {
       refundArmoryItem(top.armoryUsed);
@@ -772,6 +894,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
         defId,
         star: 1,
         items: [],
+        itemStars: [],
         boardPos: null,
         benchSlot: emptyBenchIdx === -1 ? null : emptyBenchIdx,
       };
@@ -783,25 +906,35 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
       const nextShop = [...activeCommander.shop];
       nextShop[shopIndex] = null;
 
+      const hadUpgradeableMatch = activeCommander.units.some(
+        (u) => u.defId === defId && u.star < MAX_UNIT_STAR
+      );
+
       updateActiveCommander((c) => ({
         ...c,
         gold: c.gold - def.cost,
         units: merged.units,
         bench: merged.bench,
         shop: nextShop,
+        dryRolls: hadUpgradeableMatch ? 0 : c.dryRolls ?? 0,
       }));
 
       if (merged.mergedNames.length > 0) {
         sfx.merge();
-        const hasStar3 = merged.mergedNames.some((n) => n.includes('★3'));
-        if (hasStar3) {
+        const hasHighStar = merged.mergedNames.some(
+          (n) => n.includes('★3') || n.includes('★4') || n.includes('★5')
+        );
+        if (hasHighStar) {
           incrementChallengeCounter('weeklyAscensions', 1);
         }
-        flashBanner(
-          hasStar3 ? '★3 Golden Ascension!' : 'Champion Upgraded!',
-          merged.mergedNames.join(', '),
-          'merge'
-        );
+        const highestStarLabel = merged.mergedNames.some((n) => n.includes('★5'))
+          ? '★5 Mythic Ascension!'
+          : merged.mergedNames.some((n) => n.includes('★4'))
+          ? '★4 Radiant Ascension!'
+          : hasHighStar
+          ? '★3 Golden Ascension!'
+          : 'Champion Upgraded!';
+        flashBanner(highestStarLabel, merged.mergedNames.join(', '), 'merge');
         showToast(`Upgraded ${merged.mergedNames.join(', ')}!`);
       } else {
         sfx.buy();
@@ -814,11 +947,15 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
     if (phase !== 'PREP' || !activeCommander) return;
     if (activeCommander.freeRerolls > 0) {
       sfx.reroll();
-      updateActiveCommander((c) => ({
-        ...c,
-        freeRerolls: c.freeRerolls - 1,
-        shop: rollShop(c.level),
-      }));
+      updateActiveCommander((c) => {
+        const next = rollAssistedShop(c);
+        return {
+          ...c,
+          freeRerolls: c.freeRerolls - 1,
+          shop: next.shop,
+          dryRolls: next.dryRolls,
+        };
+      });
       return;
     }
     if (activeCommander.gold < 2) {
@@ -827,17 +964,21 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
       return;
     }
     sfx.reroll();
-    updateActiveCommander((c) => ({
-      ...c,
-      gold: c.gold - 2,
-      shop: rollShop(c.level),
-    }));
+    updateActiveCommander((c) => {
+      const next = rollAssistedShop(c);
+      return {
+        ...c,
+        gold: c.gold - 2,
+        shop: next.shop,
+        dryRolls: next.dryRolls,
+      };
+    });
   }, [phase, activeCommander, updateActiveCommander, showToast]);
 
   const buyXp = useCallback(() => {
     if (phase !== 'PREP' || !activeCommander) return;
-    if (activeCommander.level >= 10) {
-      showToast('Already at maximum Level 10.');
+    if (activeCommander.level >= MAX_COMMANDER_LEVEL) {
+      showToast(`Already at maximum Level ${MAX_COMMANDER_LEVEL}.`);
       return;
     }
     if (activeCommander.gold < 4) {
@@ -847,12 +988,86 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
     }
     sfx.buy();
     const beforeLv = activeCommander.level;
-    const willLevel = activeCommander.xp + 6 >= (XP_TO_NEXT_LEVEL[beforeLv] ?? 999);
-    updateActiveCommander((c) => addXpToCommander({ ...c, gold: c.gold - 4 }, 6));
-    if (willLevel && beforeLv < 10) {
-      showToast(`Leveled up to Lv.${beforeLv + 1}! +4 HP & +1 team slot.`);
+    const willLevel = activeCommander.xp + 7 >= (XP_TO_NEXT_LEVEL[beforeLv] ?? 999);
+    updateActiveCommander((c) => addXpToCommander({ ...c, gold: c.gold - 4 }, 7));
+    if (willLevel && beforeLv < MAX_COMMANDER_LEVEL) {
+      showToast(`Leveled up to Lv.${beforeLv + 1}! +2 Max HP, +4 HP & +1 team slot.`);
     }
   }, [phase, activeCommander, updateActiveCommander, showToast]);
+
+  const fortifyCommanderHp = useCallback(() => {
+    if (phase !== 'PREP' || !activeCommander) return;
+    const cost = getHpFortifyCost(activeCommander.hpUpgrades ?? 0);
+    if (activeCommander.gold < cost) {
+      sfx.error();
+      showToast(`Need ${cost}g to Fortify Commander HP.`);
+      return;
+    }
+    sfx.heal();
+    updateActiveCommander((c) => {
+      const nextMax = c.maxHp + 15;
+      return {
+        ...c,
+        gold: c.gold - cost,
+        maxHp: nextMax,
+        hp: Math.min(nextMax, c.hp + 15),
+        hpUpgrades: (c.hpUpgrades ?? 0) + 1,
+      };
+    });
+    showToast('Fortified Commander: +15 Max HP & +15 HP restored!');
+  }, [phase, activeCommander, updateActiveCommander, showToast]);
+
+  const ascendUnit = useCallback(
+    (uid: string) => {
+      if (phase !== 'PREP' || !activeCommander) return;
+      const unit = activeCommander.units.find((u) => u.uid === uid);
+      if (!unit) return;
+      if (unit.star >= MAX_UNIT_STAR) {
+        showToast(`${CHAMP_BY_ID[unit.defId]?.name ?? 'Hero'} is already at ★${MAX_UNIT_STAR}!`);
+        return;
+      }
+      const def = CHAMP_BY_ID[unit.defId];
+      const dup = findAscendDuplicate(activeCommander.units, unit);
+      const cost = getUnitAscendCost(def?.cost ?? 1, unit.star, Boolean(dup));
+      if (activeCommander.gold < cost) {
+        sfx.error();
+        showToast(`Need ${cost}g to ascend ${def?.name ?? 'hero'} to ★${unit.star + 1}.`);
+        return;
+      }
+      pushUndo(activeCommander);
+      const nextStar = (unit.star + 1) as StarRank;
+      updateActiveCommander((c) => {
+        let nextUnits = c.units;
+        let nextBench = c.bench;
+        if (dup) {
+          const dupStars = getUnitItemStars(dup);
+          nextUnits = c.units
+            .filter((u) => u.uid !== dup.uid)
+            .map((u) => {
+              if (u.uid !== uid) return u;
+              const mergedItems = [...u.items];
+              const mergedStars = [...getUnitItemStars(u)];
+              dup.items.forEach((it, idx) => {
+                if (mergedItems.length < MAX_UNIT_ITEMS) {
+                  mergedItems.push(it);
+                  mergedStars.push(dupStars[idx] ?? 1);
+                }
+              });
+              return { ...u, star: nextStar, items: mergedItems, itemStars: mergedStars };
+            });
+          nextBench = c.bench.map((id) => (id === dup.uid ? null : id));
+        } else {
+          nextUnits = c.units.map((u) => (u.uid === uid ? { ...u, star: nextStar } : u));
+        }
+        return { ...c, gold: c.gold - cost, units: nextUnits, bench: nextBench };
+      });
+      sfx.merge();
+      if (nextStar >= 3) incrementChallengeCounter('weeklyAscensions', 1);
+      flashBanner(`★${nextStar} Ascension!`, `${def?.name ?? 'Hero'} ascended to ★${nextStar}`, 'merge');
+      showToast(`Ascended ${def?.name ?? 'Hero'} to ★${nextStar}!`);
+    },
+    [phase, activeCommander, pushUndo, updateActiveCommander, incrementChallengeCounter, flashBanner, showToast]
+  );
 
   const autoPlaceFormation = useCallback(() => {
     if (phase !== 'PREP' || !activeCommander) return;
@@ -1111,6 +1326,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
         units: c.units.filter((u) => u.uid !== uid),
         bench: c.bench.map((id) => (id === uid ? null : id)),
         items: [...c.items, ...unit.items],
+        itemStars: [...getStashItemStars(c), ...getUnitItemStars(unit)],
       }));
       setSelectedUnitUid(null);
       showToast(`Sold ${CHAMP_BY_ID[unit.defId]?.name ?? 'unit'} for ${val}g.`);
@@ -1249,16 +1465,110 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
         return;
       }
       pushUndo(activeCommander);
+      const curStars = getStashItemStars(activeCommander);
+      const forgedStar = Math.max(curStars[idxA] ?? 1, curStars[idxB] ?? 1);
       const nextStash = activeCommander.items.filter((_, i) => i !== idxA && i !== idxB);
+      const nextStars = curStars.filter((_, i) => i !== idxA && i !== idxB);
       nextStash.unshift(forged);
-      updateActiveCommander((c) => ({ ...c, items: nextStash }));
+      nextStars.unshift(forgedStar);
+      updateActiveCommander((c) => ({ ...c, items: nextStash, itemStars: nextStars }));
       setSelectedItemIdx(0);
       incrementChallengeCounter('dailyForges', 1);
       sfx.merge();
       flashBanner('Item Forged!', ITEMS[forged].name, 'merge');
-      showToast(`Forged ${ITEMS[forged].name} in Stash! Click a hero to equip.`);
+      showToast(`Forged ${ITEMS[forged].name} in Bag! Click a hero to equip.`);
     },
     [phase, activeCommander, pushUndo, updateActiveCommander, incrementChallengeCounter, flashBanner, showToast]
+  );
+
+  const upgradeStashItem = useCallback(
+    (itemIdx: number) => {
+      if (phase !== 'PREP' || !activeCommander) return;
+      const itemId = activeCommander.items[itemIdx];
+      if (!itemId) return;
+      const stars = getStashItemStars(activeCommander);
+      const curStar = stars[itemIdx] ?? 1;
+      if (curStar >= MAX_ITEM_STAR) {
+        showToast(`${ITEMS[itemId]?.name ?? 'Item'} is already at ★${MAX_ITEM_STAR}!`);
+        return;
+      }
+      const cost = getItemUpgradeCost(curStar);
+      if (activeCommander.gold < cost) {
+        sfx.error();
+        showToast(`Need ${cost}g to temper ${ITEMS[itemId]?.name ?? 'item'} to ★${curStar + 1}.`);
+        return;
+      }
+      pushUndo(activeCommander);
+      const nextStar = curStar + 1;
+      const nextStars = [...stars];
+      nextStars[itemIdx] = nextStar;
+      updateActiveCommander((c) => ({ ...c, gold: c.gold - cost, itemStars: nextStars }));
+      sfx.merge();
+      flashBanner(`Gear Tempered ★${nextStar}!`, `${ITEMS[itemId]?.name ?? itemId} ★${nextStar}`, 'relic');
+      showToast(`Tempered ${ITEMS[itemId]?.name ?? itemId} to ★${nextStar}!`);
+    },
+    [phase, activeCommander, pushUndo, updateActiveCommander, flashBanner, showToast]
+  );
+
+  const upgradeEquippedItem = useCallback(
+    (uid: string, equipIdx: number) => {
+      if (phase !== 'PREP' || !activeCommander) return;
+      const unit = activeCommander.units.find((u) => u.uid === uid);
+      if (!unit) return;
+      const itemId = unit.items[equipIdx];
+      if (!itemId) return;
+      const uStars = getUnitItemStars(unit);
+      const curStar = uStars[equipIdx] ?? 1;
+      if (curStar >= MAX_ITEM_STAR) {
+        showToast(`${ITEMS[itemId]?.name ?? 'Item'} is already ★${MAX_ITEM_STAR}!`);
+        return;
+      }
+      const cost = getItemUpgradeCost(curStar);
+      if (activeCommander.gold < cost) {
+        sfx.error();
+        showToast(`Need ${cost}g to temper ${ITEMS[itemId]?.name ?? 'item'} to ★${curStar + 1}.`);
+        return;
+      }
+      pushUndo(activeCommander);
+      const nextStar = curStar + 1;
+      const nextStars = [...uStars];
+      nextStars[equipIdx] = nextStar;
+      updateActiveCommander((c) => ({
+        ...c,
+        gold: c.gold - cost,
+        units: c.units.map((u) => (u.uid === uid ? { ...u, itemStars: nextStars } : u)),
+      }));
+      sfx.merge();
+      flashBanner(`Gear Tempered ★${nextStar}!`, `${ITEMS[itemId]?.name ?? itemId} ★${nextStar}`, 'relic');
+      showToast(`Tempered ${ITEMS[itemId]?.name ?? itemId} on ${CHAMP_BY_ID[unit.defId]?.name} to ★${nextStar}!`);
+    },
+    [phase, activeCommander, pushUndo, updateActiveCommander, flashBanner, showToast]
+  );
+
+  const unequipUnitItem = useCallback(
+    (uid: string, equipIdx: number) => {
+      if (phase !== 'PREP' || !activeCommander) return;
+      const unit = activeCommander.units.find((u) => u.uid === uid);
+      if (!unit) return;
+      const itemId = unit.items[equipIdx];
+      if (!itemId) return;
+      pushUndo(activeCommander);
+      const uStars = getUnitItemStars(unit);
+      const star = uStars[equipIdx] ?? 1;
+      const nextItems = unit.items.filter((_, i) => i !== equipIdx);
+      const nextUnitStars = uStars.filter((_, i) => i !== equipIdx);
+      updateActiveCommander((c) => ({
+        ...c,
+        items: [itemId, ...c.items],
+        itemStars: [star, ...getStashItemStars(c)],
+        units: c.units.map((u) =>
+          u.uid === uid ? { ...u, items: nextItems, itemStars: nextUnitStars } : u
+        ),
+      }));
+      sfx.click();
+      showToast(`Unequipped ${ITEMS[itemId]?.name ?? itemId} back to Bag.`);
+    },
+    [phase, activeCommander, pushUndo, updateActiveCommander, showToast]
   );
 
   const equipItemOnUnit = useCallback(
@@ -1268,8 +1578,12 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
       const unit = activeCommander.units.find((u) => u.uid === uid);
       if (!itemId || !unit) return;
 
+      const stashStars = getStashItemStars(activeCommander);
+      const incomingStar = stashStars[itemIdx] ?? 1;
       const nextStash = activeCommander.items.filter((_, idx) => idx !== itemIdx);
+      const nextStashStars = stashStars.filter((_, idx) => idx !== itemIdx);
       const nextItems = [...unit.items];
+      const nextItemStars = [...getUnitItemStars(unit)];
 
       // Auto-forge if unit already holds a base component and we equip another base component
       let forgedName: string | null = null;
@@ -1279,35 +1593,42 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
           const result = findRecipeResult(nextItems[existingCompIdx], itemId);
           if (result) {
             nextItems[existingCompIdx] = result;
+            nextItemStars[existingCompIdx] = Math.max(nextItemStars[existingCompIdx] ?? 1, incomingStar);
             forgedName = ITEMS[result].name;
-          } else if (nextItems.length < 4) {
+          } else if (nextItems.length < MAX_UNIT_ITEMS) {
             nextItems.push(itemId);
+            nextItemStars.push(incomingStar);
           } else {
             sfx.error();
-            showToast('Unit already holds 4 items.');
+            showToast(`Unit already holds ${MAX_UNIT_ITEMS} items.`);
             return;
           }
-        } else if (nextItems.length < 4) {
+        } else if (nextItems.length < MAX_UNIT_ITEMS) {
           nextItems.push(itemId);
+          nextItemStars.push(incomingStar);
         } else {
           sfx.error();
-          showToast('Unit already holds 4 items.');
+          showToast(`Unit already holds ${MAX_UNIT_ITEMS} items.`);
           return;
         }
       } else {
-        if (nextItems.length >= 4) {
+        if (nextItems.length >= MAX_UNIT_ITEMS) {
           sfx.error();
-          showToast('Unit already holds 4 items.');
+          showToast(`Unit already holds ${MAX_UNIT_ITEMS} items.`);
           return;
         }
         nextItems.push(itemId);
+        nextItemStars.push(incomingStar);
       }
 
       pushUndo(activeCommander);
       updateActiveCommander((c) => ({
         ...c,
         items: nextStash,
-        units: c.units.map((u) => (u.uid === uid ? { ...u, items: nextItems } : u)),
+        itemStars: nextStashStars,
+        units: c.units.map((u) =>
+          u.uid === uid ? { ...u, items: nextItems, itemStars: nextItemStars } : u
+        ),
       }));
       setSelectedItemIdx(null);
       if (forgedName) {
@@ -1338,12 +1659,18 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
         return;
       }
       pushUndo(activeCommander, itemId);
-      if (targetUnit && targetUnit.items.length < 4) {
+      if (targetUnit && targetUnit.items.length < MAX_UNIT_ITEMS) {
         sfx.merge();
         updateActiveCommander((c) => ({
           ...c,
           units: c.units.map((u) =>
-            u.uid === targetUnit.uid ? { ...u, items: [...u.items, itemId] } : u
+            u.uid === targetUnit.uid
+              ? {
+                  ...u,
+                  items: [...u.items, itemId],
+                  itemStars: [...getUnitItemStars(u), 1],
+                }
+              : u
           ),
         }));
         showToast(
@@ -1354,6 +1681,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
         updateActiveCommander((c) => ({
           ...c,
           items: [itemId, ...c.items],
+          itemStars: [1, ...getStashItemStars(c)],
         }));
         setForgeTab('stash');
         setSelectedItemIdx(0);
@@ -1490,6 +1818,9 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
       if (raw === kb.roll.toLowerCase() || raw === 'd') rerollShop();
       else if (raw === kb.buyXp.toLowerCase()) buyXp();
       else if (raw === kb.lockShop.toLowerCase()) toggleLockShop();
+      else if (raw === '1' || raw === '2' || raw === '3' || raw === '4' || raw === '5') {
+        buyChampion(Number(raw) - 1);
+      }
       else if (raw === 'e' && selectedUnitUid) sellUnit(selectedUnitUid);
       else if (raw === 'escape') {
         setSelectedUnitUid(null);
@@ -1498,7 +1829,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [phase, preferences.motor.keybinds, rerollShop, buyXp, toggleLockShop, sellUnit, selectedUnitUid]);
+  }, [phase, preferences.motor.keybinds, rerollShop, buyXp, toggleLockShop, buyChampion, sellUnit, selectedUnitUid]);
 
   // Combat Simulation Loop
   useEffect(() => {
@@ -1540,12 +1871,14 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
         : mode === 'ladder' && activeArchetypeId
         ? AI_ARCHETYPE_BY_ID[activeArchetypeId].name
         : mode === 'siege'
-        ? BOSS_SIEGE_NAMES[Math.min(6, round)] ?? 'Citadel Boss'
+        ? BOSS_SIEGE_NAMES[((round - 1) % 12) + 1] ?? 'Eternal Sovereign'
         : pve
         ? round === 1
           ? 'Raider Camp'
           : round === 5
           ? 'Vault Golems'
+          : round >= 15
+          ? 'Citadel Vanguard'
           : 'Ash Drake'
         : commanders.find((c) => c.id === currentOpponentId)?.name ?? 'Rival';
 
@@ -1556,13 +1889,22 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
       } else {
         lootDropped.push(COMPONENT_ITEMS[Math.floor(Math.random() * COMPONENT_ITEMS.length)]);
       }
+      if (round >= 6 && round % 2 === 0) {
+        lootDropped.push(COMPONENT_ITEMS[Math.floor(Math.random() * COMPONENT_ITEMS.length)]);
+      }
     } else if (mode === 'ladder' && winner !== 'b') {
       lootDropped.push(COMPONENT_ITEMS[Math.floor(Math.random() * COMPONENT_ITEMS.length)]);
       if (round >= 4) lootDropped.push(COMPONENT_ITEMS[Math.floor(Math.random() * COMPONENT_ITEMS.length)]);
+      if (round % 5 === 0) {
+        lootDropped.push(RELIC_ITEMS[(Math.floor(round / 5) + round) % RELIC_ITEMS.length]);
+      }
     } else if (pve && winner !== 'b') {
       lootDropped.push(COMPONENT_ITEMS[Math.floor(Math.random() * COMPONENT_ITEMS.length)]);
       if (round >= 5) lootDropped.push(COMPONENT_ITEMS[Math.floor(Math.random() * COMPONENT_ITEMS.length)]);
-    } else if (!pve && round % 3 === 0) {
+      if (round % 10 === 0) {
+        lootDropped.push(RELIC_ITEMS[(Math.floor(round / 10) + round) % RELIC_ITEMS.length]);
+      }
+    } else if (!pve && (round % 3 === 0 || round >= 8)) {
       lootDropped.push(COMPONENT_ITEMS[Math.floor(Math.random() * COMPONENT_ITEMS.length)]);
     }
 
@@ -1590,7 +1932,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
     }
 
     const computeIncome = (cmd: CommanderState, wonRound: boolean) => {
-      const base = round <= 3 ? 9 : 8;
+      const base = round <= 3 ? 9 : round >= 10 ? 10 : 8;
       const interest = Math.min(5, Math.floor(cmd.gold / 10));
       const newStreak = wonRound ? (cmd.streak > 0 ? cmd.streak + 1 : 1) : cmd.streak < 0 ? cmd.streak - 1 : -1;
       const absStreak = Math.abs(newStreak);
@@ -1602,7 +1944,8 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
 
     const p1Income = computeIncome(commanders[0], winner === 'a');
     let p1HealthGained = { levelBonus: 0, winBonus: 0, pveBonus: 0, coopBonus: 0, total: 0 };
-    const shrineAvailable = pve && winner !== 'b';
+    const isTenRunMilestone = round % 10 === 0 && winner === 'a' && mode !== 'versus';
+    const shrineAvailable = (pve || isTenRunMilestone || (mode === 'ladder' && round % 5 === 0)) && winner !== 'b';
 
     const nextCommanders = commanders.map((cmd, idx) => {
       if (idx === 0) {
@@ -1611,9 +1954,10 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
         const hpFloor = difficulty === 'practice' ? 1 : 0;
         const postDmgHp = Math.max(hpFloor, cmd.hp - dmg);
         const totalGold = p1Income.base + p1Income.interest + p1Income.streak + p1Income.victory;
-        // Modest, balanced health gains: +2 HP on NPC win, +6 HP on PvE clear, +3 HP Co-op Ally gift on even rounds
+        // Health gains: +2 HP on NPC win, +6 HP on PvE clear, +3 HP Co-op Ally, +20 HP & +10 Max HP every 10th run
         const winBonus = !lost && !pve && winner === 'a' && postDmgHp > 0 ? 2 : 0;
-        const pveBonus = pve && winner !== 'b' && postDmgHp > 0 ? 6 : 0;
+        const pveBonus = (pve && winner !== 'b' && postDmgHp > 0 ? 6 : 0) + (isTenRunMilestone && postDmgHp > 0 ? 20 : 0);
+        const milestoneMaxHpBonus = isTenRunMilestone && postDmgHp > 0 ? 10 : 0;
         const coopHeal =
           coopAlly && mode === 'solo' && round % 2 === 0 && postDmgHp > 0 && postDmgHp < cmd.maxHp - 5
             ? 3
@@ -1621,12 +1965,15 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
         const coopGold =
           coopAlly && mode === 'solo' && round % 2 === 0 && coopHeal === 0 ? 3 : 0;
         const beforeLevel = cmd.level;
+        const upgradedMaxHp = cmd.maxHp + milestoneMaxHpBonus;
         const hpWithRoundHeal =
-          postDmgHp > 0 ? Math.min(cmd.maxHp, postDmgHp + winBonus + pveBonus + coopHeal) : 0;
+          postDmgHp > 0 ? Math.min(upgradedMaxHp, postDmgHp + winBonus + pveBonus + coopHeal) : 0;
 
+        const p1Roll = cmd.shopLocked ? { shop: cmd.shop, dryRolls: cmd.dryRolls ?? 0 } : rollAssistedShop(cmd);
         const refreshed = addXpToCommander(
           {
             ...cmd,
+            maxHp: upgradedMaxHp,
             hp: hpWithRoundHeal,
             eliminated: postDmgHp <= 0,
             eliminatedRound: postDmgHp <= 0 ? round : cmd.eliminatedRound,
@@ -1635,7 +1982,9 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
             wins: cmd.wins + (winner === 'a' ? 1 : 0),
             losses: cmd.losses + (lost ? 1 : 0),
             items: [...cmd.items, ...lootDropped],
-            shop: cmd.shopLocked ? cmd.shop : rollShop(cmd.level),
+            itemStars: [...getStashItemStars(cmd), ...lootDropped.map(() => 1)],
+            shop: p1Roll.shop,
+            dryRolls: p1Roll.dryRolls,
             shopLocked: false,
             freeRerolls: lost ? cmd.freeRerolls + 1 : cmd.freeRerolls,
           },
@@ -1659,6 +2008,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
         const newHp = Math.max(0, cmd.hp - dmg);
         const inc = computeIncome(cmd, winner === 'b');
         const totalGold = inc.base + inc.interest + inc.streak + inc.victory;
+        const p2Roll = cmd.shopLocked ? { shop: cmd.shop, dryRolls: cmd.dryRolls ?? 0 } : rollAssistedShop(cmd);
         return addXpToCommander(
           {
             ...cmd,
@@ -1670,7 +2020,9 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
             wins: cmd.wins + (winner === 'b' ? 1 : 0),
             losses: cmd.losses + (lost ? 1 : 0),
             items: [...cmd.items, ...lootDropped],
-            shop: cmd.shopLocked ? cmd.shop : rollShop(cmd.level),
+            itemStars: [...getStashItemStars(cmd), ...lootDropped.map(() => 1)],
+            shop: p2Roll.shop,
+            dryRolls: p2Roll.dryRolls,
             shopLocked: false,
           },
           4
@@ -1740,6 +2092,54 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
       recordFormationPerformance(activeFormationName, winner === 'a');
     }
 
+    const enemyCombatUnits = combatSnap.units.filter((u) => u.team === 'b');
+    const allyMvp = [...allyCombatUnits].sort((a, b) => b.damageDealt - a.damageDealt)[0];
+    const enemyMvp = [...enemyCombatUnits].sort((a, b) => b.damageDealt - a.damageDealt)[0];
+    const hasFrontTank = allyOwnedBoard.some((u) => getChampionRole(u.defId) === 'Tank');
+    const hasStarUpgrade = allyOwnedBoard.some((u) => u.star >= 2);
+    const unequippedStash = commanders[0]?.items.length ?? 0;
+
+    const outcomeAnalysis: RoundSummary['outcomeAnalysis'] =
+      winner === 'a'
+        ? {
+            headline: allyMvp ? `${allyMvp.name} led your victory` : 'Your squad held the line',
+            reasons: [
+              `${combatSnap.survivingA} ally hero(es) survived in ${combatSnap.elapsed.toFixed(1)}s`,
+              allyMvp
+                ? `${allyMvp.name} (★${allyMvp.star}) dealt ${allyMvp.damageDealt} damage${
+                    activeTraitIds.length > 0 ? ` with ${activeTraitIds.length} active synergy(s)` : ''
+                  }`
+                : 'Balanced damage across your lineup',
+            ],
+            nextStepTip:
+              unequippedStash >= 2
+                ? 'Tip: You still have items in your Stash—equip or fuse two base items on your carry.'
+                : 'Tip: Hold gold for +10% interest thresholds (10g/20g/30g) or hunt matching pairs for ★2.',
+          }
+        : {
+            headline: enemyMvp
+              ? `${enemyMvp.name} broke through your squad`
+              : winner === 'draw'
+              ? 'Time expired in a stalemate'
+              : 'Enemy squad outlasted yours',
+            reasons: [
+              `${combatSnap.survivingB} enemy unit(s) remained standing (${combatSnap.elapsed.toFixed(1)}s)`,
+              enemyMvp
+                ? `${enemyMvp.name} (★${enemyMvp.star}) dealt ${enemyMvp.damageDealt} damage to your team`
+                : 'Your frontline fell before your backline could finish the fight',
+            ],
+            nextStepTip:
+              unequippedStash >= 1
+                ? 'Next step: Equip the item(s) sitting in your Stash onto a hero—even one item swings close fights.'
+                : !hasFrontTank
+                ? 'Next step: Put a Tank on Row 4 (Frontline) so enemy melee units do not rush your ranged heroes.'
+                : !hasStarUpgrade && round >= 3
+                ? 'Next step: Buy matching copies in the Shop (or Reroll for 2g) to fuse a ★2 hero upgrade.'
+                : activeTraitIds.length === 0 && allyOwnedBoard.length >= 2
+                ? 'Next step: Pair two heroes who share a trait (e.g. Vanguard or Arcanist) to unlock team bonuses.'
+                : 'Next step: Check the Scout tab to see where enemy carries sit, then click Coach to optimize placement.',
+          };
+
     const summary: RoundSummary = {
       round,
       opponentName,
@@ -1755,6 +2155,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
       lootDropped,
       healthGained: p1HealthGained.total > 0 ? p1HealthGained : undefined,
       shrineAvailable,
+      outcomeAnalysis,
       unitStats: combatSnap.units.map((u) => ({
         name: u.name,
         defId: u.defId,
@@ -1769,6 +2170,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
         casts: u.casts,
         alive: u.alive,
         items: u.items,
+        itemStars: u.itemStars,
       })),
       log: combatSnap.log,
     };
@@ -1920,7 +2322,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
         setPhase('GAME_OVER');
         return;
       }
-      if (mode === 'siege' && round >= 6 && p1.hp > 0) {
+      if (mode === 'siege' && !endlessMode && round >= 12 && p1.hp > 0) {
         const rec = {
           game: 'crown-hex' as const,
           mode: 'siege' as const,
@@ -1934,15 +2336,15 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
         };
         finalizeReplayAndRewards(rec, p1, 'Boss Siege Cleared');
         setGameOverInfo({
-          title: 'Obsidian Sovereign Defeated!',
-          subtitle: `Cleared all 6 Boss Siege waves with ${p1.hp}/100 HP remaining!`,
+          title: 'Eternal Sovereign Vanquished!',
+          subtitle: `Cleared all 12 Boss Siege waves with ${p1.hp}/${p1.maxHp} HP remaining!`,
           placement: 1,
           won: true,
         });
         setPhase('GAME_OVER');
         return;
       }
-      if (mode === 'ladder' && roundSummary?.winner === 'a' && round >= 6 && p1.hp > 0) {
+      if (mode === 'ladder' && !endlessMode && roundSummary?.winner === 'a' && round >= 10 && p1.hp > 0) {
         const rec = {
           game: 'crown-hex' as const,
           mode: 'ladder' as const,
@@ -1952,19 +2354,19 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
           remainingHp: p1.hp,
           damageDealtTotal: totalMatchDmgRef.current,
           squadSummary: recordSquad(p1),
-          winnerLabel: 'AI Ladder Champion',
+          winnerLabel: 'Ladder Tier 1 Champion',
         };
-        finalizeReplayAndRewards(rec, p1, 'AI Ladder Champion');
+        finalizeReplayAndRewards(rec, p1, 'Ladder Tier 1 Champion');
         setGameOverInfo({
-          title: 'AI Ladder Conquered!',
-          subtitle: `Defeated all 6 Tactical AI Archetypes through The Commander with ${p1.hp}/100 HP remaining!`,
+          title: 'Ladder Tier 1 Conquered!',
+          subtitle: `Cleared 10 Tactical Gauntlet runs through Frontier Brackets with ${p1.hp}/${p1.maxHp} HP! Ready for Ladder Tier 2?`,
           placement: 1,
           won: true,
         });
         setPhase('GAME_OVER');
         return;
       }
-      if (mode !== 'siege' && mode !== 'ladder' && aliveAiCount === 0) {
+      if (mode !== 'siege' && mode !== 'ladder' && !endlessMode && aliveAiCount === 0) {
         const rec = {
           game: 'crown-hex' as const,
           mode: 'solo' as const,
@@ -1979,7 +2381,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
         finalizeReplayAndRewards(rec, p1, 'Champion (#1)');
         setGameOverInfo({
           title: 'Victory · #1 Champion',
-          subtitle: `Conquered all 7 rival commanders with ${p1.hp}/100 HP remaining!`,
+          subtitle: `Conquered all 7 rival commanders with ${p1.hp}/${p1.maxHp} HP remaining!`,
           placement: 1,
           won: true,
         });
@@ -1990,30 +2392,101 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
 
     const ladderWon = mode !== 'ladder' || roundSummary?.winner === 'a';
     const nextRound = ladderWon ? round + 1 : round;
+    const enteringNewLadderTier = mode === 'ladder' && ladderWon && round % 10 === 0;
+    let nextCmds = commanders;
+    if (enteringNewLadderTier) {
+      const nextTierInfo = getLadderTierInfo(nextRound);
+      nextCmds = commanders.map((c, idx) =>
+        idx === 0
+          ? {
+              ...c,
+              maxHp: c.maxHp + 20,
+              hp: Math.min(c.maxHp + 20, c.hp + 35),
+              gold: c.gold + 10,
+            }
+          : { ...c, hp: 100, eliminated: false }
+      );
+      setCommanders(nextCmds);
+      flashBanner(
+        `Ladder Tier ${nextTierInfo.tier}: ${nextTierInfo.tierTitle}`,
+        '+20 Max HP, +35 HP Restored & +10 Gold!',
+        'relic'
+      );
+    }
+
     setRound(nextRound);
     setActivePlayerIdx(0);
     setRoundSummary(null);
     setCombatSnap(null);
     setPrepSeconds(35);
     setRightTab('standings');
-    const allyBoard = p1.units.filter((u) => u.boardPos !== null);
-    prepareEnemyForRound(nextRound, commanders, mode, difficulty, allyBoard);
+    const allyBoard = (nextCmds[0] ?? p1).units.filter((u) => u.boardPos !== null);
+    prepareEnemyForRound(nextRound, nextCmds, mode, difficulty, allyBoard);
 
-    if (ladderWon && (nextRound === 2 || nextRound === 6 || nextRound === 9)) {
+    const shouldOfferBoon =
+      ladderWon &&
+      (nextRound === 2 ||
+        nextRound === 5 ||
+        nextRound === 8 ||
+        nextRound === 10 ||
+        (nextRound > 10 && nextRound % 3 === 0));
+
+    if (shouldOfferBoon) {
       setAugmentChoices(pickRandomAugments());
       setPhase('AUGMENT');
     } else {
       setPhase('PREP');
-      if (mode === 'ladder') {
-        const nextArch = AI_ARCHETYPES[Math.min(5, nextRound - 1)];
+      if (mode === 'ladder' && !enteringNewLadderTier) {
+        const tierInfo = getLadderTierInfo(nextRound);
+        const archIdx = tierInfo.isTierBoss
+          ? AI_ARCHETYPES.length - 1
+          : (tierInfo.runInTier - 1) % AI_ARCHETYPES.length;
+        const nextArch = AI_ARCHETYPES[archIdx];
         flashBanner(
-          ladderWon ? `Tier ${nextRound}: ${nextArch.name}` : `Rematch vs ${nextArch.name}`,
+          ladderWon
+            ? `Tier ${tierInfo.tier} · Run ${tierInfo.runInTier}/10: ${nextArch.name}`
+            : `Rematch vs ${nextArch.name}`,
           nextArch.introQuote,
           'prep'
         );
       }
     }
-  }, [commanders, mode, round, roundSummary?.winner, difficulty, prepareEnemyForRound, recordMatchOutcome, flashBanner]);
+  }, [commanders, mode, endlessMode, round, roundSummary?.winner, difficulty, prepareEnemyForRound, recordMatchOutcome, flashBanner]);
+
+  const continueEndlessOrNextTier = useCallback(() => {
+    const p1 = commanders[0];
+    if (!p1) return;
+    sfx.merge();
+    setEndlessMode(true);
+    const nextRound = round + 1;
+    const tierInfo = getLadderTierInfo(nextRound);
+    const boostedCmds = commanders.map((c, idx) =>
+      idx === 0
+        ? {
+            ...c,
+            maxHp: c.maxHp + 20,
+            hp: Math.min(c.maxHp + 20, c.hp + 35),
+            gold: c.gold + 12,
+          }
+        : { ...c, hp: 100, eliminated: false }
+    );
+    setCommanders(boostedCmds);
+    setGameOverInfo(null);
+    setRoundSummary(null);
+    setCombatSnap(null);
+    setRound(nextRound);
+    setActivePlayerIdx(0);
+    setPrepSeconds(35);
+    const allyBoard = p1.units.filter((u) => u.boardPos !== null);
+    prepareEnemyForRound(nextRound, boostedCmds, mode, difficulty, allyBoard);
+    setAugmentChoices(pickRandomAugments());
+    setPhase('AUGMENT');
+    flashBanner(
+      mode === 'ladder' ? `Ladder Tier ${tierInfo.tier}: ${tierInfo.tierTitle}` : 'Endless Horizon Unlocked!',
+      '+20 Max HP, +35 HP Restored & Boon Draft!',
+      'relic'
+    );
+  }, [commanders, round, mode, difficulty, prepareEnemyForRound, flashBanner]);
 
   const chooseAugment = useCallback(
     (aug: AugmentDef) => {
@@ -2022,35 +2495,93 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
         prev.map((c, idx) => {
           if (idx !== activePlayerIdx) return c;
           let updated: CommanderState = { ...c, augments: [...c.augments, aug.id] };
+          const curStars = getStashItemStars(updated);
+          const pushItem = (id: ItemId, star = 1) => {
+            updated.items = [...updated.items, id];
+            updated.itemStars = [...getStashItemStars(updated), star];
+          };
+          updated.itemStars = curStars;
+
           switch (aug.id) {
             case 'crown_boon':
               updated.bonusTeamSize += 1;
               break;
+            case 'grand_legion':
+              updated.bonusTeamSize += 2;
+              updated.gold += 10;
+              break;
             case 'golden_vault':
-              updated.gold += 16;
+              updated.gold += 18;
+              break;
+            case 'royal_treasury':
+              updated.gold += 28;
+              updated.freeRerolls += 4;
               break;
             case 'free_refresh':
-              updated.freeRerolls += 5;
-              updated.gold += 4;
+              updated.freeRerolls += 6;
+              updated.gold += 6;
               break;
             case 'forged_anvil':
-              updated.items = [
-                ...updated.items,
-                COMPONENT_ITEMS[Math.floor(Math.random() * COMPONENT_ITEMS.length)],
-                COMPONENT_ITEMS[Math.floor(Math.random() * COMPONENT_ITEMS.length)],
-              ];
+              pushItem(COMPONENT_ITEMS[Math.floor(Math.random() * COMPONENT_ITEMS.length)]);
+              pushItem(COMPONENT_ITEMS[Math.floor(Math.random() * COMPONENT_ITEMS.length)]);
+              pushItem(CRAFTED_ITEMS[Math.floor(Math.random() * CRAFTED_ITEMS.length)]);
+              break;
+            case 'golden_foundry':
+              updated.itemStars = getStashItemStars(updated).map((s) => Math.min(MAX_ITEM_STAR, s + 1));
+              updated.units = updated.units.map((u) =>
+                u.items.length > 0
+                  ? {
+                      ...u,
+                      itemStars: getUnitItemStars(u).map((s) => Math.min(MAX_ITEM_STAR, s + 1)),
+                    }
+                  : u
+              );
+              pushItem(RELIC_ITEMS[Math.floor(Math.random() * RELIC_ITEMS.length)], 2);
               break;
             case 'field_medic':
-              updated.hp = Math.min(updated.maxHp, updated.hp + 18);
+              updated.hp = Math.min(updated.maxHp, updated.hp + 22);
               break;
             case 'master_artifact':
-              updated.items = [
-                ...updated.items,
-                CRAFTED_ITEMS[Math.floor(Math.random() * CRAFTED_ITEMS.length)],
-              ];
+              pushItem(CRAFTED_ITEMS[Math.floor(Math.random() * CRAFTED_ITEMS.length)]);
+              pushItem(RELIC_ITEMS[Math.floor(Math.random() * RELIC_ITEMS.length)]);
               break;
             case 'expedited_xp':
+              updated = addXpToCommander(updated, 14);
+              break;
+            case 'tactician_scroll':
+              updated.bonusTeamSize += 1;
               updated = addXpToCommander(updated, 12);
+              break;
+            case 'endless_growth':
+              updated = addXpToCommander(updated, 18);
+              updated.gold += 8;
+              break;
+            case 'star_forger': {
+              const upgradeable = [...updated.units]
+                .filter((u) => u.star < MAX_UNIT_STAR)
+                .sort((a, b) => (CHAMP_BY_ID[b.defId]?.cost ?? 1) - (CHAMP_BY_ID[a.defId]?.cost ?? 1))[0];
+              if (upgradeable) {
+                updated.units = updated.units.map((u) =>
+                  u.uid === upgradeable.uid
+                    ? { ...u, star: Math.min(MAX_UNIT_STAR, u.star + 1) as StarRank }
+                    : u
+                );
+              }
+              updated.gold += 6;
+              break;
+            }
+            case 'sanctuary_vow':
+              updated.maxHp += 25;
+              updated.hp = Math.min(updated.maxHp, updated.hp + 30);
+              break;
+            case 'immortal_fountain':
+              updated.maxHp += 40;
+              updated.hp = Math.min(updated.maxHp, updated.hp + 50);
+              break;
+            case 'relic_trove':
+              pushItem(RELIC_ITEMS[Math.floor(Math.random() * RELIC_ITEMS.length)], 2);
+              pushItem(RELIC_ITEMS[Math.floor(Math.random() * RELIC_ITEMS.length)], 1);
+              updated.gold += 15;
               break;
             default:
               break;
@@ -2083,21 +2614,35 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
         </button>
 
         <div className="grid lg:grid-cols-12 gap-8 items-stretch">
-          <div className="lg:col-span-6 relative rounded-2xl overflow-hidden border border-[#2C3446] min-h-[320px]">
+          <div className="lg:col-span-6 relative rounded-2xl overflow-hidden border border-[#343E4F] min-h-[340px]">
             <img
               src={ASSETS.crownHexCard}
               alt="Crown Hex miniature champions on dark stone hex board"
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#11141B] via-[#11141B]/45 to-transparent flex flex-col justify-end p-6">
-              <div className="text-xs text-[#E5A93B] font-medium mb-1">6×6 Tactical Grid Auto Battler</div>
-              <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#ECE8DF] tracking-tight">
+            <div className="absolute inset-0 bg-gradient-to-t from-[#101318] via-[#101318]/65 to-transparent flex flex-col justify-end p-6">
+              <div className="text-xs text-[#E7B04B] font-medium mb-1">6×6 Tactical Grid Auto Battler</div>
+              <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#F5F1E8] tracking-tight">
                 Crown Hex
               </h1>
-              <p className="text-sm text-[#C7CEDA] mt-2 leading-relaxed max-w-md">
-                Draft 16 champions, fuse 3-of-a-kind star upgrades, forge artifacts, stack 6 trait synergies, and survive automated battles until one commander stands.
+              <p className="text-sm text-[#D6D9E2] mt-2 leading-relaxed max-w-md">
+                Draft from 23 heroes, ascend up to ★5, equip up to 8 ★5-tempered items per hero, deploy up to 18 units, and conquer 10-run Ladder Tiers.
               </p>
+              <div className="mt-4 pt-3 border-t border-white/12 grid sm:grid-cols-3 gap-2 text-[11px] text-[#C8D0DF]">
+                <div className="bg-[#12161F]/80 rounded-lg px-2.5 py-2 border border-white/8">
+                  <div className="font-semibold text-[#E7B04B]">1. Draft &amp; ★5 Ascend</div>
+                  <div className="mt-0.5 leading-snug">Auto-merge or pay gold to ascend heroes up to ★5.</div>
+                </div>
+                <div className="bg-[#12161F]/80 rounded-lg px-2.5 py-2 border border-white/8">
+                  <div className="font-semibold text-[#60D3A0]">2. 10-Run Ladders &amp; HP</div>
+                  <div className="mt-0.5 leading-snug">Fortify Max HP &amp; advance every 10 runs to higher Tiers.</div>
+                </div>
+                <div className="bg-[#12161F]/80 rounded-lg px-2.5 py-2 border border-white/8">
+                  <div className="font-semibold text-[#8CBDF8]">3. ★5 Gear (8/Hero)</div>
+                  <div className="mt-0.5 leading-snug">Equip up to 8 items &amp; temper gear up to ★5.</div>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -2138,7 +2683,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                       </span>
                     </div>
                     <p className="text-[10px] text-[#7CE8FF] mt-1 leading-snug font-mono">
-                      {preferences.qol.ladderClearedTier}/6 Archetypes
+                      10-Run Tiers · {preferences.qol.ladderClearedTier}/6
                     </p>
                   </button>
 
@@ -2155,7 +2700,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                       Boss Siege
                     </div>
                     <p className="text-[10px] text-[#9BA3B5] mt-1 leading-snug">
-                      6 boss waves &amp; Vault Relics.
+                      12 boss waves &amp; Vault Relics.
                     </p>
                   </button>
 
@@ -2177,9 +2722,9 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                   </button>
                 </div>
                 {mode === 'ladder' && (
-                  <div className="mt-2.5 p-2.5 rounded-xl bg-[#0D1324]/85 border border-[#7CE8FF]/30 text-[11px] space-y-1">
+                  <div className="mt-2.5 p-2.5 rounded-xl bg-[#141820]/90 border border-[#7CE8FF]/30 text-[11px] space-y-1">
                     <div className="font-semibold text-[#7CE8FF]">
-                      Competitive AI Archetype Gauntlet (6 Strategists)
+                      AI Archetype Gauntlet (6 Strategists)
                     </div>
                     <div className="flex flex-wrap gap-1.5 text-[10px]">
                       {AI_ARCHETYPES.map((a) => {
@@ -2190,7 +2735,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                             className={`px-1.5 py-0.5 rounded border ${
                               cleared
                                 ? 'bg-[#36D399]/15 border-[#36D399]/45 text-[#7CECC2]'
-                                : 'bg-[#141A2E] border-white/10 text-[#C5CEE3]'
+                                : 'bg-[#1A202B] border-white/10 text-[#C5CEE3]'
                             }`}
                           >
                             {cleared ? '✓ ' : ''}
@@ -2203,10 +2748,10 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                 )}
               </div>
 
-              <div className="flex items-center justify-between gap-4 py-3 border-y border-[#2C3446]">
+              <div className="flex items-center justify-between gap-4 py-3 border-y border-[#343E4F]">
                 <div>
-                  <div className="text-sm font-medium text-[#ECE8DF]">Preparation Countdown</div>
-                  <div className="text-xs text-[#9BA3B5]">
+                  <div className="text-sm font-medium text-[#F5F1E8]">Preparation Countdown</div>
+                  <div className="text-xs text-[#A8B1C2]">
                     {usePrepTimer ? '35s timer automatically triggers combat' : 'Relaxed pacing — click Start Combat when ready'}
                   </div>
                 </div>
@@ -2214,8 +2759,8 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                   onClick={() => { sfx.click(); setUsePrepTimer((v) => !v); }}
                   className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     usePrepTimer
-                      ? 'bg-[#E5A93B] text-[#11141B]'
-                      : 'bg-[#202736] text-[#ECE8DF] border border-[#2C3446] hover:bg-[#2A3347]'
+                      ? 'bg-[#E7B04B] text-[#101318]'
+                      : 'bg-[#1E2532] text-[#F5F1E8] border border-[#343E4F] hover:bg-[#273040]'
                   }`}
                 >
                   {usePrepTimer ? 'Timer On (35s)' : 'Timer Off'}
@@ -2223,16 +2768,16 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
               </div>
 
               <div>
-                <h2 className="font-display text-lg font-semibold text-[#F4F2ED] tracking-wide uppercase mb-2.5">
-                  New Game Preset
+                <h2 className="font-display text-lg font-semibold text-[#F5F1E8] tracking-wide uppercase mb-2.5">
+                  Match Difficulty &amp; Starting Gold
                 </h2>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {(
                     [
-                      { id: 'standard', label: 'Standard', desc: '12g · Lv.2 start' },
-                      { id: 'turbo', label: 'Turbo Gold', desc: '22g · Lv.3 start' },
-                      { id: 'practice', label: 'Practice', desc: '24g · Cannot KO' },
-                      { id: 'veteran', label: 'Veteran AI', desc: 'Stronger rivals' },
+                      { id: 'standard', label: 'Standard', desc: '16g · Lv.2 start' },
+                      { id: 'turbo', label: 'Turbo Gold', desc: '26g · Lv.3 start' },
+                      { id: 'practice', label: 'Practice', desc: '28g · Cannot KO' },
+                      { id: 'veteran', label: 'Veteran AI', desc: 'Tougher AI bots' },
                     ] as const
                   ).map((preset) => (
                     <button
@@ -2243,12 +2788,12 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                       }}
                       className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                         difficulty === preset.id
-                          ? 'border-[#F5B742] bg-[#F5B742]/12'
-                          : 'border-white/10 bg-[#141A2E] hover:border-white/25'
+                          ? 'border-[#E7B04B] bg-[#E7B04B]/12'
+                          : 'border-white/10 bg-[#161B24] hover:border-white/25'
                       }`}
                     >
-                      <div className="text-xs font-semibold text-[#F4F2ED]">{preset.label}</div>
-                      <div className="text-[11px] text-[#94A1BE] mt-0.5">{preset.desc}</div>
+                      <div className="text-xs font-semibold text-[#F5F1E8]">{preset.label}</div>
+                      <div className="text-[11px] text-[#A8B1C2] mt-0.5">{preset.desc}</div>
                     </button>
                   ))}
                 </div>
@@ -2257,8 +2802,8 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
               {mode === 'solo' && (
                 <div className="flex items-center justify-between gap-4 py-2.5 border-t border-white/10">
                   <div>
-                    <div className="text-xs font-semibold text-[#F4F2ED]">Co-op Ally Assist</div>
-                    <div className="text-[11px] text-[#94A1BE]">
+                    <div className="text-xs font-semibold text-[#F5F1E8]">Co-op Ally Assist</div>
+                    <div className="text-[11px] text-[#A8B1C2]">
                       Supply gifts every 2 rounds &amp; allied reinforcement on PvE boss waves
                     </div>
                   </div>
@@ -2267,7 +2812,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
                       coopAlly
                         ? 'bg-[#36D399]/18 border-[#36D399]/60 text-[#7CECC2]'
-                        : 'bg-[#1D2542] border-white/12 text-[#C7D0E4]'
+                        : 'bg-[#1C222D] border-white/12 text-[#C7D0E4]'
                     }`}
                   >
                     {coopAlly ? 'Ally On' : 'Ally Off'}
@@ -2277,16 +2822,16 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
 
               <div className="grid grid-cols-3 gap-3 text-center pt-1">
                 <div className="py-2">
-                  <div className="font-mono text-lg font-semibold text-[#F4F2ED] tabular-nums">100</div>
-                  <div className="text-xs text-[#94A1BE]">Starting HP</div>
+                  <div className="font-mono text-lg font-semibold text-[#F5F1E8] tabular-nums">18</div>
+                  <div className="text-xs text-[#A8B1C2]">Max Board Slots</div>
                 </div>
                 <div className="py-2 border-x border-white/10">
-                  <div className="font-mono text-lg font-semibold text-[#F4F2ED] tabular-nums">18</div>
-                  <div className="text-xs text-[#94A1BE]">Champions</div>
+                  <div className="font-mono text-lg font-semibold text-[#F5F1E8] tabular-nums">23</div>
+                  <div className="text-xs text-[#A8B1C2]">Champions</div>
                 </div>
                 <div className="py-2">
-                  <div className="font-mono text-lg font-semibold text-[#F4F2ED] tabular-nums">14</div>
-                  <div className="text-xs text-[#94A1BE]">Weapons &amp; Relics</div>
+                  <div className="font-mono text-lg font-semibold text-[#F5F1E8] tabular-nums">22</div>
+                  <div className="text-xs text-[#A8B1C2]">Weapons &amp; Relics</div>
                 </div>
               </div>
             </div>
@@ -2304,9 +2849,9 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                   sfx.click();
                   setSaveModalMode('load');
                 }}
-                className="py-3.5 px-5 rounded-xl bg-[#1D2542] hover:bg-[#263156] border border-white/15 text-[#F4F2ED] font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
+                className="py-3.5 px-5 rounded-xl bg-[#1C222D] hover:bg-[#252D3B] border border-white/15 text-[#F5F1E8] font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
               >
-                <FolderOpen size={16} className="text-[#F5B742]" />
+                <FolderOpen size={16} className="text-[#E7B04B]" />
                 Load Save
               </button>
             </div>
@@ -2374,22 +2919,36 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
               key={aug.id}
               onClick={() => chooseAugment(aug)}
               className={`group p-6 rounded-2xl text-left transition-all flex flex-col justify-between min-h-[215px] cursor-pointer hover:-translate-y-1 ${
-                aug.tier === 'gold' ? 'card-gilded' : 'card-surface'
+                aug.tier === 'prismatic'
+                  ? 'card-gilded border-[#7CE8FF]/65'
+                  : aug.tier === 'gold'
+                  ? 'card-gilded'
+                  : 'card-surface'
               }`}
             >
               <div>
                 <div className="flex items-center justify-between mb-5">
                   <div
                     className={`w-10 h-10 rounded-xl flex items-center justify-center border ${
-                      aug.tier === 'gold'
+                      aug.tier === 'prismatic'
+                        ? 'bg-[#7CE8FF]/18 border-[#7CE8FF]/55 text-[#7CE8FF]'
+                        : aug.tier === 'gold'
                         ? 'bg-[#E5A93B]/18 border-[#E5A93B]/45 text-[#F5C758]'
                         : 'bg-[#202736] border-white/10 text-[#C5CAD4]'
                     }`}
                   >
                     <Sparkles size={19} />
                   </div>
-                  <span className="text-xs font-medium text-[#C4A86B]">
-                    {aug.tier === 'gold' ? 'Gold Tier' : 'Silver Tier'}
+                  <span
+                    className={`text-xs font-medium ${
+                      aug.tier === 'prismatic' ? 'text-[#7CE8FF]' : 'text-[#C4A86B]'
+                    }`}
+                  >
+                    {aug.tier === 'prismatic'
+                      ? 'Prismatic Tier'
+                      : aug.tier === 'gold'
+                      ? 'Gold Tier'
+                      : 'Silver Tier'}
                   </span>
                 </div>
                 <h3 className="font-display text-xl font-semibold text-[#ECE8DF] group-hover:text-[#F0BC5A] transition-colors">
@@ -2410,8 +2969,30 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
   if (!activeCommander) return null;
 
   const isCombatView = phase === 'COMBAT' && combatSnap !== null;
-  const odds = SHOP_ODDS[activeCommander.level] ?? SHOP_ODDS[1];
+  const isSimpleHud = preferences.cognitive.simplifiedUi;
+  const activeForgeTab = isSimpleHud ? 'stash' : forgeTab;
+  const activeRightTab =
+    isSimpleHud && (rightTab === 'scout' || rightTab === 'coach') ? 'standings' : rightTab;
+  const odds = SHOP_ODDS[Math.min(MAX_COMMANDER_LEVEL, activeCommander.level)] ?? SHOP_ODDS[1];
   const xpNeeded = XP_TO_NEXT_LEVEL[activeCommander.level] ?? 999;
+  const fortifyCost = getHpFortifyCost(activeCommander.hpUpgrades ?? 0);
+  const goldInterest = Math.min(5, Math.floor(activeCommander.gold / 10));
+  const readyAscends = boardUnits
+    .filter((u) => u.star < MAX_UNIT_STAR)
+    .map((u) => {
+      const def = CHAMP_BY_ID[u.defId];
+      const dup = findAscendDuplicate(activeCommander.units, u);
+      const cost = getUnitAscendCost(def?.cost ?? 1, u.star, Boolean(dup));
+      return { unit: u, def, dup: Boolean(dup), cost };
+    })
+    .filter((x) => activeCommander.gold >= x.cost)
+    .sort((a, b) => {
+      if (a.dup !== b.dup) return a.dup ? -1 : 1;
+      return a.cost - b.cost;
+    });
+  const readyAscendIds = new Set(readyAscends.map((x) => x.unit.uid));
+  const bestAscend = readyAscends[0] ?? null;
+  const ladderTierInfo = mode === 'ladder' ? getLadderTierInfo(round) : null;
   const sortedStandings = [...commanders].sort((a, b) => {
     if (a.eliminated !== b.eliminated) return a.eliminated ? 1 : -1;
     if (a.hp !== b.hp) return b.hp - a.hp;
@@ -2421,15 +3002,17 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
   const nextOpponentLabel =
     mode === 'versus'
       ? 'Player 2'
-      : mode === 'ladder' && activeArchetypeId
-      ? `${AI_ARCHETYPE_BY_ID[activeArchetypeId].name} (Tier ${AI_ARCHETYPE_BY_ID[activeArchetypeId].tier}/6)`
+      : mode === 'ladder' && activeArchetypeId && ladderTierInfo
+      ? `${AI_ARCHETYPE_BY_ID[activeArchetypeId].name} (T${ladderTierInfo.tier} · ${ladderTierInfo.runInTier}/10)`
       : mode === 'siege'
-      ? BOSS_SIEGE_NAMES[Math.min(6, round)] ?? 'Citadel Boss'
+      ? BOSS_SIEGE_NAMES[((round - 1) % 12) + 1] ?? 'Eternal Sovereign'
       : isPvERound(round)
       ? round === 1
         ? 'Raider Camp (PvE)'
         : round === 5
         ? 'Vault Golems (PvE)'
+        : round >= 15
+        ? 'Citadel Vanguard (PvE)'
         : 'Ash Drake (PvE)'
       : commanders.find((c) => c.id === currentOpponentId)?.name ?? 'Rival';
 
@@ -2471,7 +3054,9 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
       <div className="panel-surface rounded-xl px-3 py-1.5 shrink-0 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 text-sm min-w-0">
           <div className="flex items-center gap-1.5 whitespace-nowrap">
-            <span className="font-display font-semibold text-[#ECE8DF]">Round {round}</span>
+            <span className="font-display font-semibold text-[#ECE8DF]">
+              {ladderTierInfo ? `Tier ${ladderTierInfo.tier} · Run ${ladderTierInfo.runInTier}/10` : `Round ${round}`}
+            </span>
             <span className="text-[#4B556B]">·</span>
             <span className="text-xs text-[#9BA3B5]">
               {phase === 'PREP'
@@ -2500,7 +3085,11 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                 style={{
                   width: `${Math.max(0, (activeCommander.hp / activeCommander.maxHp) * 100)}%`,
                   backgroundColor:
-                    activeCommander.hp > 55 ? '#34A87F' : activeCommander.hp > 25 ? '#E5A93B' : '#D95353',
+                    activeCommander.hp / activeCommander.maxHp > 0.55
+                      ? '#34A87F'
+                      : activeCommander.hp / activeCommander.maxHp > 0.25
+                      ? '#E5A93B'
+                      : '#D95353',
                 }}
               />
             </div>
@@ -2509,30 +3098,43 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 font-mono text-xs font-semibold text-[#F0BC5A] tabular-nums">
+          <div
+            className="flex items-center gap-1 font-mono text-xs font-semibold text-[#F0BC5A] tabular-nums cursor-help"
+            title={`Current gold (${activeCommander.gold}g) + ${goldInterest}g interest per round`}
+          >
             <Coins size={14} />
             {activeCommander.gold}g
+            <span className="text-[10px] text-[#68D3A8] font-normal">(+{goldInterest}g/rd)</span>
           </div>
 
-          <div className="hidden md:flex items-center gap-1.5 font-mono text-xs text-[#C5CAD4] tabular-nums">
-            Team {boardUnits.length}/{maxTeamSize}
+          <div
+            className="hidden md:flex items-center gap-1.5 font-mono text-xs text-[#D6D9E2] tabular-nums cursor-help"
+            title="Deployed heroes on the board / Commander deploy cap (up to 18 full board). Buy XP to deploy more heroes."
+          >
+            Deployed {boardUnits.length}/{maxTeamSize}
           </div>
 
-          {phase === 'PREP' && (() => {
-            const pPower = boardUnits.reduce(
-              (sum, u) => sum + (CHAMP_BY_ID[u.defId]?.cost ?? 1) * (u.star === 3 ? 6 : u.star === 2 ? 2.8 : 1.2) + u.items.length * 0.9,
-              0
-            );
-            const ePower = enemyPreview.reduce(
-              (sum, u) => sum + (CHAMP_BY_ID[u.defId]?.cost ?? 1) * (u.star === 3 ? 6 : u.star === 2 ? 2.8 : 1.2) + u.items.length * 0.9,
-              0
-            );
+          {!isSimpleHud && phase === 'PREP' && (() => {
+            const unitWeight = (u: OwnedUnit) => {
+              const starW =
+                u.star >= 5 ? 14.5 : u.star === 4 ? 9.5 : u.star === 3 ? 6 : u.star === 2 ? 2.8 : 1.2;
+              const gearW = u.items.reduce(
+                (gs, _, i) => gs + 0.9 * getItemStarMultiplier(u.itemStars?.[i] ?? 1),
+                0
+              );
+              return (CHAMP_BY_ID[u.defId]?.cost ?? 1) * starW + gearW;
+            };
+            const pPower = boardUnits.reduce((sum, u) => sum + unitWeight(u), 0);
+            const ePower = enemyPreview.reduce((sum, u) => sum + unitWeight(u), 0);
             if ((mode !== 'solo' && mode !== 'ladder') || ePower <= 0) return null;
             const advantage = pPower >= ePower * 1.1 ? 'Favored' : pPower >= ePower * 0.85 ? 'Even' : 'Danger';
             const advColor = advantage === 'Favored' ? '#52E5B0' : advantage === 'Even' ? '#FFCB63' : '#FF9E9E';
             return (
-              <div className="hidden xl:flex items-center gap-1.5 font-mono text-[11px] tabular-nums px-2.5 py-1 rounded-lg bg-[#0D1324]/80 border border-white/10">
-                <span className="text-[#9BA8C7]">Matchup:</span>
+              <div
+                className="hidden xl:flex items-center gap-1.5 font-mono text-[11px] tabular-nums px-2.5 py-1 rounded-lg bg-[#151A23]/90 border border-white/10 cursor-help"
+                title="Estimated combat odds vs next opponent based on hero stars, cost, and equipped items."
+              >
+                <span className="text-[#A8B1C2]">Matchup:</span>
                 <span className="font-semibold" style={{ color: advColor }}>
                   {advantage}
                 </span>
@@ -2558,7 +3160,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
             <div className="flex items-center gap-2">
               <button
                 onClick={() => setCombatPaused((p) => !p)}
-                className="p-1.5 rounded-lg bg-[#202736] border border-[#2C3446] text-[#ECE8DF] hover:border-[#E5A93B] cursor-pointer"
+                className="p-1.5 rounded-lg bg-[#1E2532] border border-[#343E4F] text-[#F5F1E8] hover:border-[#E7B04B] cursor-pointer"
                 title={combatPaused ? 'Resume Combat' : 'Pause Combat'}
               >
                 {combatPaused ? <Play size={14} /> : <Pause size={14} />}
@@ -2573,8 +3175,8 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                   combatSpeed <= 0.75
                     ? 'bg-[#36D399]/18 text-[#7CECC2] border-[#36D399]/45'
                     : combatSpeed >= 1.5
-                      ? 'bg-[#F5B742] text-[#0B0E1A] border-[#F5B742]'
-                      : 'bg-[#1D2542] text-[#F4F2ED] border-white/12'
+                      ? 'bg-[#E7B04B] text-[#101318] border-[#E7B04B]'
+                      : 'bg-[#1E2532] text-[#F5F1E8] border-white/12'
                 }`}
                 title="Cycle battle speed (0.5x Study Mode to 2x Fast)"
               >
@@ -2588,34 +3190,68 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
             <button
               onClick={() => {
                 sfx.click();
-                setShowQuickGuide(true);
+                const next = !isSimpleHud;
+                updatePreferences({
+                  cognitive: { ...preferences.cognitive, simplifiedUi: next },
+                });
+                if (next && (rightTab === 'scout' || rightTab === 'coach')) {
+                  setRightTab('standings');
+                }
+                if (next && forgeTab === 'armory') {
+                  setForgeTab('stash');
+                }
+                showToast(
+                  next
+                    ? 'Simple HUD enabled — showing clean essentials'
+                    : 'Full HUD enabled — Scout, Coach, Armory & Lab shown'
+                );
               }}
-              className="px-2.5 py-1.5 rounded-lg bg-[#1D2542] hover:bg-[#263156] border border-[#F5B742]/35 text-xs font-medium text-[#FFCB63] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-              title="Open Quick Forge & Formation Guide"
+              className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
+                isSimpleHud
+                  ? 'bg-[#36D399]/14 border-[#36D399]/45 text-[#7CECC2] hover:bg-[#36D399]/24'
+                  : 'bg-[#E7B04B]/16 border-[#E7B04B]/50 text-[#F4C86A] hover:bg-[#E7B04B]/26'
+              }`}
+              title={
+                isSimpleHud
+                  ? 'Simple HUD active — click to unlock Scout, Coach, Armory & Formation Lab'
+                  : 'Full HUD active — click to switch to clean Simple HUD'
+              }
             >
-              <HelpCircle size={13} />
-              <span className="hidden md:inline">Guide</span>
+              {isSimpleHud ? 'Simple HUD' : 'Full HUD'}
             </button>
             <button
               onClick={() => {
                 sfx.click();
-                setShowCoopModal(true);
+                setShowQuickGuide(true);
               }}
-              className="px-2.5 py-1.5 rounded-lg bg-[#1D2542] hover:bg-[#263156] border border-white/12 text-xs font-medium text-[#F4F2ED] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-              title="Co-op Hub & Squad Codes"
+              className="px-2.5 py-1.5 rounded-lg bg-[#1C222D] hover:bg-[#252D3B] border border-[#E7B04B]/40 text-xs font-medium text-[#F2C76E] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+              title="Open Strategy Handbook (Traits, Recipes & AI Matchups)"
             >
-              <Users size={13} className="text-[#36D399]" />
-              <span className="hidden md:inline">Co-op</span>
+              <HelpCircle size={13} />
+              <span className="hidden md:inline">Handbook</span>
             </button>
+            {!isSimpleHud && (
+              <button
+                onClick={() => {
+                  sfx.click();
+                  setShowCoopModal(true);
+                }}
+                className="px-2.5 py-1.5 rounded-lg bg-[#1C222D] hover:bg-[#252D3B] border border-white/12 text-xs font-medium text-[#F5F1E8] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                title="Co-op Hub & Squad Codes"
+              >
+                <Users size={13} className="text-[#36D399]" />
+                <span className="hidden md:inline">Co-op</span>
+              </button>
+            )}
             <button
               onClick={() => {
                 sfx.click();
                 setSaveModalMode('save');
               }}
-              className="px-2.5 py-1.5 rounded-lg bg-[#1D2542] hover:bg-[#263156] border border-white/12 text-xs font-medium text-[#F4F2ED] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-2.5 py-1.5 rounded-lg bg-[#1C222D] hover:bg-[#252D3B] border border-white/12 text-xs font-medium text-[#F5F1E8] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
               title="Save Game"
             >
-              <Save size={13} className="text-[#F5B742]" />
+              <Save size={13} className="text-[#E7B04B]" />
               <span className="hidden sm:inline">Save</span>
             </button>
             <button
@@ -2623,7 +3259,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                 sfx.click();
                 setSaveModalMode('load');
               }}
-              className="px-2.5 py-1.5 rounded-lg bg-[#1D2542] hover:bg-[#263156] border border-white/12 text-xs font-medium text-[#F4F2ED] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-2.5 py-1.5 rounded-lg bg-[#1C222D] hover:bg-[#252D3B] border border-white/12 text-xs font-medium text-[#F5F1E8] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
               title="Load Save"
             >
               <FolderOpen size={13} className="text-[#36D399]" />
@@ -2634,7 +3270,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                 sfx.click();
                 setShowNewGameConfirm(true);
               }}
-              className="px-2.5 py-1.5 rounded-lg bg-[#1D2542] hover:bg-[#263156] border border-white/12 text-xs font-medium text-[#F4F2ED] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-2.5 py-1.5 rounded-lg bg-[#1C222D] hover:bg-[#252D3B] border border-white/12 text-xs font-medium text-[#F5F1E8] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
               title="New Game"
             >
               <RotateCcw size={13} className="text-[#C7D0E4]" />
@@ -2659,67 +3295,83 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                 .map((id) => ({ trait: TRAITS[id], count: activeTraits[id], tier: getTraitTierIndex(id, activeTraits[id]) }))
                 .sort((a, b) => b.tier - a.tier || b.count - a.count)
                 .map(({ trait, count, tier }) => (
-                  <div
+                  <TraitTooltip
                     key={trait.id}
-                    className={`flex items-center justify-between px-1.5 py-1 rounded-lg border text-[10px] transition-colors min-w-0 ${
-                      tier >= 1
-                        ? 'bg-[#E5A93B]/14 border-[#E5A93B]/55 text-[#FFF4D6]'
-                        : tier === 0
-                        ? 'bg-[#202736]/90 border-[#42506A] text-[#ECE8DF]'
-                        : 'bg-[#11141B]/50 border-white/5 text-[#7D869B]'
-                    }`}
-                    title={`${trait.summary} — ${trait.bonuses.join(' | ')}`}
+                    trait={trait}
+                    count={count}
+                    ownedDefIds={boardUnits.map((u) => u.defId)}
                   >
-                    <div className="flex items-center gap-1 min-w-0">
-                      <TraitIcon
-                        id={trait.id}
-                        size={12}
-                        color={tier >= 0 ? trait.color : '#4F5A70'}
-                        className="shrink-0"
-                      />
-                      <span className="font-medium truncate">{trait.name}</span>
+                    <div
+                      tabIndex={0}
+                      className={`flex items-center justify-between px-1.5 py-1 rounded-lg border text-[10px] transition-colors min-w-0 cursor-help focus:outline-none focus:border-[#E5A93B] ${
+                        tier >= 1
+                          ? 'bg-[#E5A93B]/14 border-[#E5A93B]/55 text-[#FFF4D6]'
+                          : tier === 0
+                          ? 'bg-[#202736]/90 border-[#42506A] text-[#ECE8DF]'
+                          : 'bg-[#11141B]/50 border-white/5 text-[#7D869B]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-1 min-w-0">
+                        <TraitIcon
+                          id={trait.id}
+                          size={12}
+                          color={tier >= 0 ? trait.color : '#4F5A70'}
+                          className="shrink-0"
+                        />
+                        <span className="font-medium truncate">{trait.name}</span>
+                      </div>
+                      <span className="font-mono tabular-nums text-[9px] shrink-0">
+                        {count}/{trait.thresholds[0]}
+                      </span>
                     </div>
-                    <span className="font-mono tabular-nums text-[9px] shrink-0">
-                      {count}/{trait.thresholds[0]}
-                    </span>
-                  </div>
+                  </TraitTooltip>
                 ))}
             </div>
           </div>
 
           {/* Item Inventory, Direct Stash Forge & Persistent Vault Armory */}
           <div className="panel-surface rounded-xl p-2 lg:flex-1 lg:min-h-0 flex flex-col">
-            <div className="grid grid-cols-2 gap-1 p-0.5 bg-[#141821] rounded-lg shrink-0 mb-2">
-              <button
-                type="button"
-                onClick={() => {
-                  sfx.click();
-                  setForgeTab('stash');
-                }}
-                className={`py-1 px-1.5 text-[10px] font-semibold rounded-md transition-colors cursor-pointer inline-flex items-center justify-center gap-1 ${
-                  forgeTab === 'stash' ? 'bg-[#252D3F] text-[#F5B742]' : 'text-[#8C96AC] hover:text-[#ECE8DF]'
-                }`}
-              >
-                <Sparkles size={10} />
-                Stash ({activeCommander.items.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  sfx.click();
-                  setForgeTab('armory');
-                }}
-                className={`py-1 px-1.5 text-[10px] font-semibold rounded-md transition-colors cursor-pointer inline-flex items-center justify-center gap-1 ${
-                  forgeTab === 'armory' ? 'bg-[#252D3F] text-[#52E5B0]' : 'text-[#8C96AC] hover:text-[#ECE8DF]'
-                }`}
-              >
-                <Hammer size={10} />
-                Armory ({getArmoryItemCount(preferences.qol.armory)})
-              </button>
-            </div>
+            {isSimpleHud ? (
+              <div className="flex items-center justify-between mb-1.5 shrink-0">
+                <span className="text-[11px] font-semibold text-[#F5F1E8] inline-flex items-center gap-1.5">
+                  <Sparkles size={11} className="text-[#E7B04B]" />
+                  Item Bag ({activeCommander.items.length})
+                </span>
+                <span className="text-[10px] text-[#A8B1C2]">2 base = Artifact</span>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-1 p-0.5 bg-[#141821] rounded-lg shrink-0 mb-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sfx.click();
+                    setForgeTab('stash');
+                  }}
+                  className={`py-1 px-1.5 text-[10px] font-semibold rounded-md transition-colors cursor-pointer inline-flex items-center justify-center gap-1 ${
+                    activeForgeTab === 'stash' ? 'bg-[#252D3F] text-[#F5B742]' : 'text-[#8C96AC] hover:text-[#ECE8DF]'
+                  }`}
+                >
+                  <Sparkles size={10} />
+                  Stash ({activeCommander.items.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sfx.click();
+                    setForgeTab('armory');
+                  }}
+                  className={`py-1 px-1.5 text-[10px] font-semibold rounded-md transition-colors cursor-pointer inline-flex items-center justify-center gap-1 ${
+                    activeForgeTab === 'armory' ? 'bg-[#252D3F] text-[#52E5B0]' : 'text-[#8C96AC] hover:text-[#ECE8DF]'
+                  }`}
+                >
+                  <Hammer size={10} />
+                  Armory ({getArmoryItemCount(preferences.qol.armory)})
+                </button>
+              </div>
+            )}
 
             <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
-              {forgeTab === 'armory' ? (
+              {activeForgeTab === 'armory' ? (
                 <BattleArmoryPanel
                   game="crown-hex"
                   canDeploy={phase === 'PREP'}
@@ -2727,67 +3379,198 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                 />
               ) : (
                 <>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-[10px] text-[#9BA3B5]">
+                  <div className="flex items-center justify-between gap-1 mb-1.5">
+                    <span className="text-[10px] text-[#9BA3B5] truncate">
                       {selectedItemIdx !== null ? 'Click hero to equip' : '2 base = Artifact'}
                     </span>
-                    {selectedItemIdx !== null && (
-                      <button
-                        type="button"
-                        onClick={() => setSelectedItemIdx(null)}
-                        className="text-[10px] text-[#F5B742] hover:underline cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                    )}
+                    <div className="flex items-center gap-1 shrink-0">
+                      {activeCommander.items.length > 1 && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sfx.click();
+                              setStashSort((prev) =>
+                                prev === 'default' ? 'star' : prev === 'star' ? 'rarity' : 'default'
+                              );
+                            }}
+                            title="Sort Stash items by bag order, star rank, or rarity tier"
+                            className={`px-1.5 py-0.5 rounded border text-[9px] font-mono cursor-pointer transition-colors ${
+                              stashSort !== 'default'
+                                ? 'bg-[#1D2542] border-[#F5B742]/50 text-[#FFE08A]'
+                                : 'bg-[#11141B]/70 border-white/10 text-[#9BA3B5] hover:text-[#ECE8DF]'
+                            }`}
+                          >
+                            {stashSort === 'star' ? '★↓' : stashSort === 'rarity' ? 'Tier' : 'Sort'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sfx.click();
+                              setStashForgeOnly((v) => !v);
+                            }}
+                            title="Show only base components that can fuse right now"
+                            className={`px-1.5 py-0.5 rounded border text-[9px] font-mono cursor-pointer transition-colors ${
+                              stashForgeOnly
+                                ? 'bg-[#36D399]/18 border-[#36D399]/55 text-[#7CECC2]'
+                                : 'bg-[#11141B]/70 border-white/10 text-[#9BA3B5] hover:text-[#ECE8DF]'
+                            }`}
+                          >
+                            Fuse
+                          </button>
+                        </>
+                      )}
+                      {selectedItemIdx !== null && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedItemIdx(null)}
+                          className="text-[10px] text-[#F5B742] hover:underline cursor-pointer ml-0.5"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   {activeCommander.items.length === 0 ? (
-                    <div className="text-xs text-[#7D869B] py-3 text-center bg-[#11141B]/50 rounded-lg border border-dashed border-white/10">
-                      Defeat PvE waves (R1, R5, R10) or open <strong className="text-[#52E5B0]">Armory</strong> above for forged gear.
+                    <div className="text-xs text-[#7D869B] py-3 px-2 text-center bg-[#11141B]/50 rounded-lg border border-dashed border-white/10">
+                      {isSimpleHud ? (
+                        <>Defeat PvE waves (R1, R5, R10) to collect gear. Equip up to 8 ★5 items per hero!</>
+                      ) : (
+                        <>Defeat PvE waves (R1, R5, R10) or open <strong className="text-[#52E5B0]">Armory</strong> above for forged gear.</>
+                      )}
                     </div>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-1.5 max-h-56 overflow-y-auto pr-1">
-                      {activeCommander.items.map((itemId, idx) => {
-                        const item = ITEMS[itemId];
-                        const isSel = selectedItemIdx === idx;
-                        const compareId =
-                          selectedItemIdx !== null && selectedItemIdx !== idx
-                            ? activeCommander.items[selectedItemIdx]
-                            : null;
-                        return (
-                          <ItemTooltip
-                            key={`${itemId}_${idx}`}
-                            itemId={item.id}
-                            compareItemId={compareId}
-                            contextLabel={isSel ? 'Selected Gear' : 'Owned · Hover to inspect'}
-                          >
+                  ) : (() => {
+                    const stashStars = getStashItemStars(activeCommander);
+                    const rarityRank = (id: ItemId) =>
+                      RELIC_ITEMS.includes(id) ? 3 : ITEMS[id]?.isComponent ? 1 : 2;
+                    const displayEntries = activeCommander.items
+                      .map((itemId, origIdx) => ({
+                        itemId,
+                        origIdx,
+                        iStar: stashStars[origIdx] ?? 1,
+                        forgeReady:
+                          Boolean(ITEMS[itemId]?.isComponent) &&
+                          activeCommander.items.some(
+                            (otherId, otherIdx) =>
+                              otherIdx !== origIdx &&
+                              Boolean(ITEMS[otherId]?.isComponent) &&
+                              Boolean(findRecipeResult(itemId, otherId))
+                          ),
+                      }))
+                      .filter((entry) => !stashForgeOnly || entry.forgeReady);
+
+                    if (stashSort === 'star') {
+                      displayEntries.sort((a, b) => b.iStar - a.iStar || rarityRank(b.itemId) - rarityRank(a.itemId));
+                    } else if (stashSort === 'rarity') {
+                      displayEntries.sort((a, b) => rarityRank(b.itemId) - rarityRank(a.itemId) || b.iStar - a.iStar);
+                    }
+
+                    return (
+                    <div className="space-y-1.5">
+                      {selectedItemIdx !== null && activeCommander.items[selectedItemIdx] && (
+                        <div className="flex items-center justify-between gap-1 px-2 py-1 rounded-lg bg-[#182132] border border-[#F5B742]/40 text-[10px]">
+                          <span className="text-[#FFE8A3] truncate font-medium">
+                            {ITEMS[activeCommander.items[selectedItemIdx]]?.name} ★
+                            {stashStars[selectedItemIdx]}
+                          </span>
+                          {stashStars[selectedItemIdx] < MAX_ITEM_STAR && (
                             <button
-                              draggable={phase === 'PREP'}
-                              onDragStart={() => {
-                                dragItemIdxRef.current = idx;
-                                setSelectedItemIdx(idx);
-                              }}
-                              onClick={() => {
-                                if (phase !== 'PREP') return;
-                                sfx.click();
-                                setSelectedItemIdx(isSel ? null : idx);
-                              }}
-                              className={`w-full p-2 rounded-lg text-left transition-all cursor-pointer ${
-                                isSel ? 'card-gilded' : 'card-surface'
-                              }`}
+                              type="button"
+                              disabled={phase !== 'PREP'}
+                              onClick={() => upgradeStashItem(selectedItemIdx)}
+                              className="px-1.5 py-0.5 rounded bg-[#E7B04B]/20 hover:bg-[#E7B04B]/35 border border-[#E7B04B]/60 text-[#FFE08A] font-mono font-semibold shrink-0 cursor-pointer"
                             >
-                              <div className="flex items-center gap-1.5">
-                                <ItemIcon id={item.id} size={14} color={item.color} className="shrink-0" />
-                                <span className="text-[11px] font-semibold truncate text-[#ECE8DF]">{item.name}</span>
-                              </div>
-                              <div className="text-[10px] text-[#A6AEC0] mt-0.5 truncate">{item.shortText}</div>
+                              Temper ★{stashStars[selectedItemIdx] + 1} (
+                              {getItemUpgradeCost(stashStars[selectedItemIdx])}g)
                             </button>
-                          </ItemTooltip>
-                        );
-                      })}
+                          )}
+                        </div>
+                      )}
+                      {displayEntries.length === 0 ? (
+                        <div className="text-[11px] text-[#8C96AC] py-3 px-2 text-center bg-[#11141B]/50 rounded-lg border border-dashed border-white/10">
+                          No forgeable base pairs right now.{' '}
+                          <button
+                            type="button"
+                            onClick={() => setStashForgeOnly(false)}
+                            className="text-[#7CECC2] hover:underline cursor-pointer"
+                          >
+                            Show all
+                          </button>
+                        </div>
+                      ) : (
+                      <div className="grid grid-cols-2 gap-1.5 max-h-56 overflow-y-auto pr-1">
+                        {displayEntries.map(({ itemId, origIdx: idx, iStar, forgeReady }) => {
+                          const item = ITEMS[itemId];
+                          const isSel = selectedItemIdx === idx;
+                          const compareId =
+                            selectedItemIdx !== null && selectedItemIdx !== idx
+                              ? activeCommander.items[selectedItemIdx]
+                              : null;
+                          const compareStar =
+                            selectedItemIdx !== null && selectedItemIdx !== idx
+                              ? stashStars[selectedItemIdx] ?? 1
+                              : 1;
+                          return (
+                            <ItemTooltip
+                              key={`${itemId}_${idx}`}
+                              itemId={item.id}
+                              itemStar={iStar}
+                              compareItemId={compareId}
+                              compareItemStar={compareStar}
+                              contextLabel={isSel ? `Selected Gear · ★${iStar}` : `Owned ★${iStar} · Double-click to equip`}
+                            >
+                              <button
+                                draggable={phase === 'PREP'}
+                                onDragStart={() => {
+                                  dragItemIdxRef.current = idx;
+                                  setSelectedItemIdx(idx);
+                                }}
+                                onClick={() => {
+                                  if (phase !== 'PREP') return;
+                                  sfx.click();
+                                  setSelectedItemIdx(isSel ? null : idx);
+                                }}
+                                onDoubleClick={() => {
+                                  if (phase !== 'PREP' || !selectedUnitUid) return;
+                                  equipItemOnUnit(idx, selectedUnitUid);
+                                }}
+                                className={`w-full p-2 rounded-lg text-left transition-all cursor-pointer ${
+                                  isSel
+                                    ? 'card-gilded'
+                                    : forgeReady
+                                    ? 'card-surface border-[#36D399]/35'
+                                    : 'card-surface'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-1">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <ItemIcon id={item.id} size={14} color={item.color} className="shrink-0" />
+                                    <span className="text-[11px] font-semibold truncate text-[#ECE8DF]">
+                                      {item.name}
+                                    </span>
+                                  </div>
+                                  {iStar > 1 ? (
+                                    <span
+                                      className="text-[9px] font-mono font-bold shrink-0"
+                                      style={{ color: STAR_COLORS[iStar] ?? '#7CE8FF' }}
+                                    >
+                                      ★{iStar}
+                                    </span>
+                                  ) : forgeReady ? (
+                                    <span className="w-1.5 h-1.5 rounded-full bg-[#36D399] shrink-0" title="Forgeable pair owned" />
+                                  ) : null}
+                                </div>
+                                <div className="text-[10px] text-[#A6AEC0] mt-0.5 truncate">{item.shortText}</div>
+                              </button>
+                            </ItemTooltip>
+                          );
+                        })}
+                      </div>
+                      )}
                     </div>
-                  )}
+                    );
+                  })()}
 
                   {/* Live Forge Recipe Preview + 1-Click Stash Fusion */}
                   {selectedItemIdx !== null &&
@@ -2833,57 +3616,122 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                         </div>
                       </div>
                     )}
-
-                  {activeCommander.augments.length > 0 && (
-                    <div className="mt-2.5 pt-2 border-t border-[#2C3446]">
-                      <div className="text-[11px] text-[#9BA3B5] mb-1">Active Boons</div>
-                      <div className="space-y-1">
-                        {activeCommander.augments.map((aid) => {
-                          const aug = AUGMENTS.find((x) => x.id === aid);
-                          return (
-                            <div key={aid} className="text-[11px] text-[#F0BC5A] truncate">
-                              • {aug?.name ?? aid}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
                 </>
               )}
             </div>
+
+            {activeCommander.augments.length > 0 && (() => {
+              const groupedBoons: { id: string; count: number }[] = [];
+              for (const aid of activeCommander.augments) {
+                const existing = groupedBoons.find((b) => b.id === aid);
+                if (existing) existing.count += 1;
+                else groupedBoons.push({ id: aid, count: 1 });
+              }
+              return (
+                <div className="mt-2 pt-2 border-t border-[#2C3446] shrink-0">
+                  <div className="flex items-center justify-between text-[10px] text-[#9BA3B5] mb-1">
+                    <span>Active Boons ({activeCommander.augments.length})</span>
+                    <span className="text-[9px] text-[#7D869B]">Hover to inspect</span>
+                  </div>
+                  <div className="space-y-1 max-h-24 overflow-y-auto pr-0.5">
+                    {groupedBoons.map(({ id: aid, count }) => {
+                      const aug = AUGMENTS.find((x) => x.id === aid);
+                      if (!aug) {
+                        return (
+                          <div key={aid} className="text-[11px] text-[#F0BC5A] truncate px-1.5 py-0.5">
+                            • {aid}
+                          </div>
+                        );
+                      }
+                      const tierColor =
+                        aug.tier === 'prismatic'
+                          ? '#7CE8FF'
+                          : aug.tier === 'gold'
+                          ? '#F0BC5A'
+                          : '#D2D8E4';
+                      return (
+                        <BoonTooltip key={aid} augment={aug} stacks={count}>
+                          <div
+                            tabIndex={0}
+                            title={`${aug.name} (${aug.tier}): ${aug.description}`}
+                            className="flex items-center justify-between gap-1.5 px-2 py-1 rounded-md bg-[#0E131F]/80 hover:bg-[#192136] border border-white/8 hover:border-[#F0BC5A]/45 text-[11px] cursor-help transition-colors focus:outline-none focus:border-[#F0BC5A]"
+                          >
+                            <span className="inline-flex items-center gap-1.5 min-w-0">
+                              <Sparkles size={10} style={{ color: tierColor }} className="shrink-0" />
+                              <span className="truncate font-medium" style={{ color: tierColor }}>
+                                {aug.name}
+                              </span>
+                            </span>
+                            {count > 1 && (
+                              <span className="font-mono text-[9px] font-bold text-[#FFE08A] shrink-0">
+                                ×{count}
+                              </span>
+                            )}
+                          </div>
+                        </BoonTooltip>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </aside>
 
         {/* CENTER COLUMN: 6x6 Tactical Board + Bench */}
         <section className="lg:col-span-6 lg:h-full lg:min-h-0 min-w-0 flex flex-col gap-1.5 order-1 lg:order-2">
-          {preferences.showBoardGuides && (
-            <div className="panel-surface rounded-lg px-2.5 py-1 shrink-0 flex flex-wrap items-center justify-between gap-2 text-[10px] leading-tight">
-              <div className="flex items-center gap-2.5 flex-wrap">
-                <span className="font-semibold" style={{ color: 'var(--color-team-enemy)' }}>
-                  ▼ Enemy
+          {preferences.showBoardGuides && (() => {
+            const hasBenchUnits = activeCommander.units.some((u) => !u.boardPos);
+            const hasOpenSlot = boardUnits.length < maxTeamSize;
+            const shopHasMerge = activeCommander.shop.some((id) => {
+              if (!id) return false;
+              const def = CHAMP_BY_ID[id];
+              if (!def || activeCommander.gold < def.cost) return false;
+              return activeCommander.units.filter((u) => u.defId === id && u.star === 1).length >= 2;
+            });
+
+            const livePrompt = isCombatView
+              ? 'Battle in progress — watch damage & healing live, or click any hero for combat stats.'
+              : heldStashItemId
+              ? `Holding ${ITEMS[heldStashItemId]?.name ?? 'item'} — click any ally hero on the board or bench to equip it.`
+              : selectedUnitUid
+              ? 'Hero selected — click any green tile (Rows 4–6) to move or swap positions.'
+              : hasOpenSlot && hasBenchUnits
+              ? `Open board slot (${boardUnits.length}/${maxTeamSize}) — click a benched hero below or Auto-Place Squad.`
+              : shopHasMerge
+              ? 'Upgrade ready — click a glowing gold hero in the Shop below to fuse a ★2!'
+              : boardUnits.length === 0
+              ? 'Buy heroes from the Shop below — put Tanks on Row 4 and Ranged/Mages on Rows 5–6.'
+              : 'Prep: Put Tanks on Row 4 (Frontline) · Ranged on Rows 5–6 (Backline) · Click any hero to inspect.';
+
+            return (
+              <div className="panel-surface rounded-lg px-2.5 py-1.5 shrink-0 flex flex-wrap items-center justify-between gap-2 text-[11px] leading-tight">
+                <span className="text-[#F5F1E8] font-medium truncate">
+                  {livePrompt}
                 </span>
-                <span className="font-semibold" style={{ color: 'var(--color-team-ally)' }}>
-                  ▲ Row 4: Frontline Tanks
-                </span>
-                <span className="text-[#9BA8C7]">
-                  Rows 5–6: Backline Ranged
-                </span>
+                <div className="hidden xl:flex items-center gap-2.5 text-[10px] shrink-0">
+                  <span className="font-semibold" style={{ color: 'var(--color-team-enemy)' }}>
+                    ▼ Enemy
+                  </span>
+                  <span className="font-semibold" style={{ color: 'var(--color-team-ally)' }}>
+                    ▲ Row 4 Front
+                  </span>
+                  <span className="text-[#A8B1C2]">
+                    Rows 5–6 Back
+                  </span>
+                </div>
               </div>
-              <span className="text-[#7D8BA8] hidden xl:inline">
-                Melee steps up · Ranged fires in place
-              </span>
-            </div>
-          )}
+            );
+          })()}
           {/* Board Frame (flexes cleanly to fit any viewport height without scrolling) */}
-          <div className="relative rounded-2xl overflow-hidden border border-[#2C3446] p-1.5 sm:p-2 lg:flex-1 lg:min-h-0 flex flex-col">
+          <div className="relative rounded-2xl overflow-hidden border border-[#343E4F] p-1.5 sm:p-2 lg:flex-1 lg:min-h-0 flex flex-col">
             <img
               src={mode === 'siege' || round >= 8 ? ASSETS.bossArenaBg : ASSETS.crownHexArenaBg}
-              alt={mode === 'siege' ? 'Obsidian citadel boss chamber' : 'Dark marble rune sanctum'}
+              alt={mode === 'siege' ? 'Obsidian citadel boss chamber' : 'Dark basalt and jade war-room board'}
               referrerPolicy="no-referrer"
-              className="absolute inset-0 w-full h-full object-cover opacity-60 pointer-events-none"
+              className="absolute inset-0 w-full h-full object-cover opacity-80 pointer-events-none"
             />
-            <div className="absolute inset-0 bg-[#11141B]/52 pointer-events-none" />
+            <div className="absolute inset-0 bg-[#101318]/36 pointer-events-none" />
 
             {/* Live Combat Header Strip */}
             {isCombatView && combatSnap && (
@@ -3073,28 +3921,43 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                         showToast('Enemy half (Rows 1–3) is restricted — deploy on Rows 4–6.');
                       }
                     }}
-                    className={`relative rounded-xl border transition-all flex items-center justify-center backdrop-blur-[2px] ${
+                    className={`relative rounded-xl border transition-all flex items-center justify-center backdrop-blur-[1px] ${
                       isSuggestedDest
-                        ? 'ring-2 ring-[#F5B742] ring-inset bg-[#F5B742]/20 border-[#F5B742]'
+                        ? 'ring-2 ring-[#E7B04B] ring-inset bg-[#E7B04B]/20 border-[#E7B04B]'
                         : isPlayerSide
                         ? isSelectedTile
-                          ? 'bg-[#F5B742]/28 border-[#F5B742] shadow-[0_0_16px_rgba(245,183,66,0.3)]'
+                          ? 'bg-[#E7B04B]/28 border-[#E7B04B] shadow-[0_0_16px_rgba(231,176,75,0.3)]'
                           : selectedUnitUid && !prepPlayerUnit && phase === 'PREP'
-                          ? 'bg-[#36D399]/16 border-[#36D399]/55 hover:bg-[#36D399]/28 cursor-pointer'
+                          ? 'bg-[#36D399]/18 border-[#36D399]/60 hover:bg-[#36D399]/30 cursor-pointer'
                           : inHoverRange
                           ? 'bg-[#5BA4F5]/18 border-[#5BA4F5]/65'
                           : row === 3
-                          ? 'bg-[#15243A]/78 zone-ally-front border-[#36D399]/40 hover:border-[#36D399]/75'
-                          : 'bg-[#121C32]/72 border-[#566C9E]/28 hover:border-[#F5B742]/55'
+                          ? 'bg-[#162329]/72 zone-ally-front border-[#34A87F]/45 hover:border-[#34A87F]/80'
+                          : 'bg-[#141A22]/68 border-[#465368]/35 hover:border-[#E7B04B]/60'
                         : inHoverRange
-                        ? 'bg-[#E5A93B]/18 border-[#E5A93B]/65'
+                        ? 'bg-[#E7B04B]/18 border-[#E7B04B]/65'
                         : row === 2
-                        ? 'bg-[#2A1926]/62 zone-enemy-stripe'
-                        : 'bg-[#211521]/58 border-[#8C4552]/30'
+                        ? 'bg-[#29181D]/62 zone-enemy-stripe'
+                        : 'bg-[#21151B]/56 border-[#8C4552]/35'
                     }`}
                   >
-                    {/* Prep Tactical Exposure / Flank Indicator */}
-                    {!isCombatView && isPlayerSide && prepPlayerUnit && (() => {
+                    {/* Subtle Corner Row Label on Empty Column-0 Tiles during Prep */}
+                    {!isCombatView && col === 0 && !prepPlayerUnit && !prepEnemyUnit && (row === 2 || row === 3 || row === 4) && (
+                      <span
+                        className={`pointer-events-none absolute top-1 left-1.5 text-[9px] font-medium opacity-75 ${
+                          row === 2
+                            ? 'text-[#E59E9E]'
+                            : row === 3
+                            ? 'text-[#6FE3B5]'
+                            : 'text-[#A8B1C2]'
+                        }`}
+                      >
+                        {row === 2 ? 'Enemy' : row === 3 ? 'Front' : 'Back'}
+                      </span>
+                    )}
+
+                    {/* Prep Tactical Exposure / Flank Indicator (Full HUD) */}
+                    {!isSimpleHud && !isCombatView && isPlayerSide && prepPlayerUnit && (() => {
                       const tFlag = boardTactics.flags[`${row},${col}`];
                       if (!tFlag || tFlag.status === 'protected') return null;
                       return (
@@ -3117,6 +3980,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                         defId={combatUnit.defId}
                         star={combatUnit.star}
                         items={combatUnit.items}
+                        itemStars={combatUnit.itemStars}
                         teamLabel={combatUnit.team === 'a' ? 'Ally' : 'Enemy'}
                       >
                         <div
@@ -3137,6 +4001,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                               casts: combatUnit.casts,
                               alive: combatUnit.alive,
                               items: combatUnit.items,
+                              itemStars: combatUnit.itemStars,
                             });
                           }}
                           title="Click unit to inspect live combat breakdown"
@@ -3183,38 +4048,45 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                           />
                           <div className="w-full flex items-center justify-center gap-0.5 leading-none min-h-[18px]">
                             {combatUnit.items.length > 0 ? (
-                              combatUnit.items.map((it, i) => {
-                                const itemDef = ITEMS[it];
-                                const isForged = itemDef && !itemDef.isComponent;
-                                return (
-                                  <span
-                                    key={i}
-                                    className={`w-[18px] h-[18px] rounded-[5px] bg-[#0B0E1A]/95 flex items-center justify-center border ${
-                                      isForged ? 'border-[#F5B742]/80' : 'border-white/30'
-                                    }`}
-                                  >
-                                    {itemDef && <ItemIcon id={it} size={12} color={itemDef.color} />}
+                              <>
+                                {combatUnit.items.slice(0, 3).map((it, i) => {
+                                  const itemDef = ITEMS[it];
+                                  const isForged = itemDef && !itemDef.isComponent;
+                                  return (
+                                    <span
+                                      key={i}
+                                      className={`w-[17px] h-[17px] rounded-[5px] bg-[#0B0E1A]/95 flex items-center justify-center border ${
+                                        isForged ? 'border-[#F5B742]/80' : 'border-white/30'
+                                      }`}
+                                    >
+                                      {itemDef && <ItemIcon id={it} size={11} color={itemDef.color} />}
+                                    </span>
+                                  );
+                                })}
+                                {combatUnit.items.length > 3 && (
+                                  <span className="px-1 rounded bg-[#141A2E] border border-[#7CE8FF]/50 text-[8px] font-mono font-bold text-[#7CE8FF]">
+                                    +{combatUnit.items.length - 3}
                                   </span>
-                                );
-                              })
+                                )}
+                              </>
                             ) : (
                               <span className="text-[9px] font-mono" style={{ color: STAR_COLORS[combatUnit.star] }}>
-                                {'★'.repeat(combatUnit.star)}
+                                {combatUnit.star >= 4 ? `★${combatUnit.star}` : '★'.repeat(combatUnit.star)}
                               </span>
                             )}
                             {combatUnit.stunTimer > 0 && (
                               <span className="text-[8px] font-mono text-[#C4B5FD] ml-0.5">
-                                STN{Math.ceil(combatUnit.stunTimer)}
+                                STUN{Math.ceil(combatUnit.stunTimer)}
                               </span>
                             )}
                             {combatUnit.tauntTimer > 0 && (
                               <span className="text-[8px] font-mono text-[#FFCB63] ml-0.5">
-                                TNT
+                                TAUNT
                               </span>
                             )}
                             {combatUnit.hasteTimer > 0 && (
                               <span className="text-[8px] font-mono text-[#52E5B0] ml-0.5">
-                                HST
+                                FAST
                               </span>
                             )}
                           </div>
@@ -3232,6 +4104,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                           defId={prepPlayerUnit.defId}
                           star={prepPlayerUnit.star}
                           items={prepPlayerUnit.items}
+                          itemStars={prepPlayerUnit.itemStars}
                           teamLabel="Ally"
                         >
                           <div
@@ -3241,51 +4114,73 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                               dragUnitRef.current = prepPlayerUnit.uid;
                               setSelectedUnitUid(prepPlayerUnit.uid);
                             }}
+                            onDoubleClick={(e) => {
+                              e.stopPropagation();
+                              if (phase !== 'PREP') return;
+                              const openBenchSlot = activeCommander.bench.findIndex((b) => b === null);
+                              if (openBenchSlot === -1) {
+                                showToast(`Bench is full (${BENCH_SIZE}/${BENCH_SIZE}).`);
+                                return;
+                              }
+                              moveUnitToBench(prepPlayerUnit.uid, openBenchSlot);
+                            }}
+                            title="Click to select, drag to reposition, or double-click to send to Bench"
                             className={`relative w-full h-full p-0.5 flex flex-col items-center justify-between ${
                               isLocked ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'
                             }`}
                           >
-                            <span
-                              className="absolute top-0.5 left-0.5 px-1 rounded text-[8px] font-mono font-bold leading-tight bg-[#0B0E1A]/85 border border-white/15"
-                              style={{ color: roleMeta.color }}
-                              title={roleMeta.label}
-                            >
-                              {roleMeta.tag}
-                            </span>
-                            {isLocked && (
+                            {!isSimpleHud && (
+                              <span
+                                className="absolute top-0.5 left-0.5 px-1 rounded text-[8px] font-mono font-bold leading-tight bg-[#0B0E1A]/85 border border-white/15"
+                                style={{ color: roleMeta.color }}
+                                title={roleMeta.label}
+                              >
+                                {roleMeta.tag}
+                              </span>
+                            )}
+                            {isLocked ? (
                               <span
                                 className="absolute top-0.5 right-0.5 text-[#F5B742]"
                                 title="Locked unit"
                               >
                                 <Lock size={9} />
                               </span>
-                            )}
+                            ) : phase === 'PREP' && readyAscendIds.has(prepPlayerUnit.uid) ? (
+                              <span
+                                className="absolute top-0.5 right-0.5 px-0.5 rounded bg-[#36D399]/25 border border-[#36D399]/60 text-[7px] font-mono font-bold leading-tight text-[#7CECC2]"
+                                title={`Ready to ascend to ★${prepPlayerUnit.star + 1}!`}
+                              >
+                                ▲
+                              </span>
+                            ) : null}
                             <div
                               className="text-[10px] font-mono leading-none font-bold"
                               style={{ color: STAR_COLORS[prepPlayerUnit.star] }}
                             >
-                              {'★'.repeat(prepPlayerUnit.star)}
+                              {prepPlayerUnit.star >= 4 ? `★${prepPlayerUnit.star}` : '★'.repeat(prepPlayerUnit.star)}
                             </div>
                             <UnitEmblem id={prepPlayerUnit.defId} accent={def?.accent} size={26} />
                             <div className="w-full flex items-center justify-center gap-0.5 min-h-[18px] overflow-hidden">
-                              {prepPlayerUnit.items.map((it, i) => {
+                              {prepPlayerUnit.items.slice(0, 3).map((it, i) => {
                                 const itemDef = ITEMS[it];
                                 const isRelic = RELIC_ITEMS.includes(it);
                                 const isForged = itemDef && !itemDef.isComponent;
+                                const iStar = getUnitItemStars(prepPlayerUnit)[i] ?? 1;
                                 return (
                                   <ItemTooltip
                                     key={i}
                                     itemId={it}
+                                    itemStar={iStar}
                                     contextLabel={
                                       isRelic
-                                        ? `Relic on ${def?.name ?? 'Ally'}`
+                                        ? `Relic ★${iStar} on ${def?.name ?? 'Ally'}`
                                         : isForged
-                                        ? `Forged on ${def?.name ?? 'Ally'}`
-                                        : `Base component on ${def?.name ?? 'Ally'}`
+                                        ? `Forged ★${iStar} on ${def?.name ?? 'Ally'}`
+                                        : `Base ★${iStar} on ${def?.name ?? 'Ally'}`
                                     }
                                   >
                                     <span
-                                      className={`w-[18px] h-[18px] rounded-[5px] bg-[#0B0E1A]/95 border flex items-center justify-center cursor-help transition-transform hover:scale-110 ${
+                                      className={`w-[17px] h-[17px] rounded-[5px] bg-[#0B0E1A]/95 border flex items-center justify-center cursor-help transition-transform hover:scale-110 ${
                                         isRelic
                                           ? 'border-[#7CE8FF] shadow-[0_0_8px_rgba(124,232,255,0.4)]'
                                           : isForged
@@ -3293,11 +4188,16 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                                           : 'border-white/35'
                                       }`}
                                     >
-                                      {itemDef && <ItemIcon id={it} size={12} color={itemDef.color} />}
+                                      {itemDef && <ItemIcon id={it} size={11} color={itemDef.color} />}
                                     </span>
                                   </ItemTooltip>
                                 );
                               })}
+                              {prepPlayerUnit.items.length > 3 && (
+                                <span className="px-1 rounded bg-[#141A2E] border border-[#7CE8FF]/50 text-[8px] font-mono font-bold text-[#7CE8FF]">
+                                  +{prepPlayerUnit.items.length - 3}
+                                </span>
+                              )}
                             </div>
                           </div>
                         </CrownHexLoadoutTooltip>
@@ -3312,6 +4212,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                           defId={prepEnemyUnit.defId}
                           star={prepEnemyUnit.star}
                           items={prepEnemyUnit.items}
+                          itemStars={prepEnemyUnit.itemStars}
                           teamLabel="Enemy"
                         >
                           <div className="w-full h-full p-0.5 flex flex-col items-center justify-between opacity-95 overflow-hidden">
@@ -3319,38 +4220,51 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                               className="text-[9px] font-mono leading-none font-bold"
                               style={{ color: 'var(--color-team-enemy)' }}
                             >
-                              ▼{'★'.repeat(prepEnemyUnit.star)}
+                              ▼{prepEnemyUnit.star >= 4 ? `★${prepEnemyUnit.star}` : '★'.repeat(prepEnemyUnit.star)}
                             </div>
                             <UnitEmblem id={prepEnemyUnit.defId} accent={def?.accent ?? '#D95353'} size={24} />
                             <div className="flex items-center justify-center gap-0.5 min-h-[18px] max-w-full overflow-hidden">
                               {prepEnemyUnit.items.length > 0 ? (
-                                prepEnemyUnit.items.map((it, i) => {
-                                  const itemDef = ITEMS[it];
-                                  const isRelic = RELIC_ITEMS.includes(it);
-                                  const isForged = itemDef && !itemDef.isComponent;
-                                  return (
-                                    <ItemTooltip
-                                      key={i}
-                                      itemId={it}
-                                      compareItemId={
-                                        selectedItemIdx !== null ? activeCommander.items[selectedItemIdx] : null
-                                      }
-                                      contextLabel={`Enemy ${def?.name ?? 'Unit'}`}
-                                    >
-                                      <span
-                                        className={`w-[18px] h-[18px] rounded-[5px] bg-[#1A0E14]/95 border flex items-center justify-center cursor-help transition-transform hover:scale-110 ${
-                                          isRelic
-                                            ? 'border-[#7CE8FF]'
-                                            : isForged
-                                            ? 'border-[#F5B742]'
-                                            : 'border-[#F26B5E]/60'
-                                        }`}
+                                <>
+                                  {prepEnemyUnit.items.slice(0, 3).map((it, i) => {
+                                    const itemDef = ITEMS[it];
+                                    const isRelic = RELIC_ITEMS.includes(it);
+                                    const isForged = itemDef && !itemDef.isComponent;
+                                    return (
+                                      <ItemTooltip
+                                        key={i}
+                                        itemId={it}
+                                        itemStar={prepEnemyUnit.itemStars?.[i] ?? 1}
+                                        compareItemId={
+                                          selectedItemIdx !== null ? activeCommander.items[selectedItemIdx] : null
+                                        }
+                                        compareItemStar={
+                                          selectedItemIdx !== null
+                                            ? getStashItemStars(activeCommander)[selectedItemIdx] ?? 1
+                                            : 1
+                                        }
+                                        contextLabel={`Enemy ${def?.name ?? 'Unit'}`}
                                       >
-                                        {itemDef && <ItemIcon id={it} size={12} color={itemDef.color} />}
-                                      </span>
-                                    </ItemTooltip>
-                                  );
-                                })
+                                        <span
+                                          className={`w-[17px] h-[17px] rounded-[5px] bg-[#1A0E14]/95 border flex items-center justify-center cursor-help transition-transform hover:scale-110 ${
+                                            isRelic
+                                              ? 'border-[#7CE8FF]'
+                                              : isForged
+                                              ? 'border-[#F5B742]'
+                                              : 'border-[#F26B5E]/60'
+                                          }`}
+                                        >
+                                          {itemDef && <ItemIcon id={it} size={11} color={itemDef.color} />}
+                                        </span>
+                                      </ItemTooltip>
+                                    );
+                                  })}
+                                  {prepEnemyUnit.items.length > 3 && (
+                                    <span className="px-1 rounded bg-[#231018] border border-[#F26B5E]/50 text-[8px] font-mono font-bold text-[#FFA8A4]">
+                                      +{prepEnemyUnit.items.length - 3}
+                                    </span>
+                                  )}
+                                </>
                               ) : (
                                 <div className="text-[8px] text-[#E5A5A5] truncate max-w-full leading-none">
                                   {def?.name.split(' ')[0]}
@@ -3368,18 +4282,20 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
             </div>
           </div>
 
-          {/* Reserve Bench (8 Slots) + Quick Board Controls (Undo, Lock, Sort, Formations) */}
+          {/* Reserve Bench (10 Slots) + Quick Board Controls */}
           <div className="panel-surface rounded-xl px-2 py-1 shrink-0 relative">
             <div className="flex flex-wrap items-center justify-between gap-1.5 px-0.5 mb-1">
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-[10px] font-medium text-[#9BA3B5]">Bench (8)</span>
+                <span className="text-[10px] font-medium text-[#A8B1C2]">
+                  Bench ({BENCH_SIZE}) <span className="hidden sm:inline text-[#7D869B]">· Double-click to deploy</span>
+                </span>
                 {phase === 'PREP' && (
                   <>
                     <button
                       type="button"
                       onClick={undoLastAction}
                       disabled={placementUndoStack.length === 0}
-                      className="px-1.5 py-0.5 rounded bg-[#141821] hover:bg-[#202736] disabled:opacity-35 border border-white/10 text-[10px] text-[#D2D8E4] inline-flex items-center gap-1 cursor-pointer"
+                      className="px-1.5 py-0.5 rounded bg-[#141820] hover:bg-[#202736] disabled:opacity-35 border border-white/10 text-[10px] text-[#D6D9E2] inline-flex items-center gap-1 cursor-pointer"
                       title="Undo last board/bench/item action"
                     >
                       <Undo2 size={10} />
@@ -3388,58 +4304,63 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                     <button
                       type="button"
                       onClick={sortBench}
-                      className="px-1.5 py-0.5 rounded bg-[#141821] hover:bg-[#202736] border border-white/10 text-[10px] text-[#D2D8E4] inline-flex items-center gap-1 cursor-pointer"
+                      className="px-1.5 py-0.5 rounded bg-[#141820] hover:bg-[#202736] border border-white/10 text-[10px] text-[#D6D9E2] inline-flex items-center gap-1 cursor-pointer"
                       title="Sort bench units by Star & Cost"
                     >
                       <ArrowUpDown size={10} />
                       Sort
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowFormationMenu((v) => !v)}
-                      className={`px-1.5 py-0.5 rounded border text-[10px] inline-flex items-center gap-1 cursor-pointer ${
-                        showFormationMenu
-                          ? 'bg-[#E5A93B]/20 border-[#E5A93B] text-[#F5B742]'
-                          : 'bg-[#141821] hover:bg-[#202736] border-white/10 text-[#D2D8E4]'
-                      }`}
-                    >
-                      <Wand2 size={10} />
-                      Formations
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        sfx.click();
-                        setShowFormationLab(true);
-                      }}
-                      className="px-1.5 py-0.5 rounded bg-[#141A2E] hover:bg-[#1E2744] border border-[#5BA4F5]/45 text-[10px] text-[#8EC5FC] inline-flex items-center gap-1 cursor-pointer"
-                      title="Open Formation Laboratory to test layouts against AI archetypes"
-                    >
-                      <FlaskConical size={10} />
-                      Lab
-                    </button>
-                    {boardUnits.length > 0 && (
-                      <span
-                        className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
-                          boardTactics.effectivenessScore >= 75
-                            ? 'bg-[#36D399]/12 border-[#36D399]/35 text-[#7CECC2]'
-                            : boardTactics.effectivenessScore >= 55
-                            ? 'bg-[#F5B742]/12 border-[#F5B742]/35 text-[#FFCB63]'
-                            : 'bg-[#F2645D]/12 border-[#F2645D]/40 text-[#FFA8A4]'
-                        }`}
-                        title={boardTactics.feedback.join(' ')}
-                      >
-                        Fit {boardTactics.effectivenessScore}%
-                      </span>
+                    {!isSimpleHud && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setShowFormationMenu((v) => !v)}
+                          className={`px-1.5 py-0.5 rounded border text-[10px] inline-flex items-center gap-1 cursor-pointer ${
+                            showFormationMenu
+                              ? 'bg-[#E7B04B]/20 border-[#E7B04B] text-[#E7B04B]'
+                              : 'bg-[#141820] hover:bg-[#202736] border-white/10 text-[#D6D9E2]'
+                          }`}
+                        >
+                          <Wand2 size={10} />
+                          Formations
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sfx.click();
+                            setShowFormationLab(true);
+                          }}
+                          className="px-1.5 py-0.5 rounded bg-[#161B24] hover:bg-[#1E2532] border border-[#5BA4F5]/45 text-[10px] text-[#8EC5FC] inline-flex items-center gap-1 cursor-pointer"
+                          title="Open Formation Laboratory to test layouts against AI archetypes"
+                        >
+                          <FlaskConical size={10} />
+                          Lab
+                        </button>
+                        {boardUnits.length > 0 && (
+                          <span
+                            className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
+                              boardTactics.effectivenessScore >= 75
+                                ? 'bg-[#36D399]/12 border-[#36D399]/35 text-[#7CECC2]'
+                                : boardTactics.effectivenessScore >= 55
+                                ? 'bg-[#F5B742]/12 border-[#F5B742]/35 text-[#FFCB63]'
+                                : 'bg-[#F2645D]/12 border-[#F2645D]/40 text-[#FFA8A4]'
+                            }`}
+                            title={boardTactics.feedback.join(' ')}
+                          >
+                            Fit {boardTactics.effectivenessScore}%
+                          </span>
+                        )}
+                      </>
                     )}
                   </>
                 )}
               </div>
 
               {selectedUnit && (() => {
-                const breakWarn = selectedUnit.boardPos
-                  ? getSynergyBreakWarnings(boardUnits, selectedUnit.uid)
-                  : [];
+                const breakWarn =
+                  !isSimpleHud && selectedUnit.boardPos
+                    ? getSynergyBreakWarnings(boardUnits, selectedUnit.uid)
+                    : [];
                 const isSelLocked = lockedUnitUids.has(selectedUnit.uid);
                 return (
                   <div className="flex items-center gap-1.5 flex-wrap">
@@ -3461,16 +4382,18 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                         Deploy
                       </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => toggleLockUnit(selectedUnit.uid)}
-                      className={`text-[10px] font-medium inline-flex items-center gap-0.5 cursor-pointer ${
-                        isSelLocked ? 'text-[#F5B742]' : 'text-[#9BA8C7] hover:text-[#ECE8DF]'
-                      }`}
-                    >
-                      {isSelLocked ? <Lock size={10} /> : <Unlock size={10} />}
-                      {isSelLocked ? 'Locked' : 'Lock'}
-                    </button>
+                    {!isSimpleHud && (
+                      <button
+                        type="button"
+                        onClick={() => toggleLockUnit(selectedUnit.uid)}
+                        className={`text-[10px] font-medium inline-flex items-center gap-0.5 cursor-pointer ${
+                          isSelLocked ? 'text-[#F5B742]' : 'text-[#9BA8C7] hover:text-[#ECE8DF]'
+                        }`}
+                      >
+                        {isSelLocked ? <Lock size={10} /> : <Unlock size={10} />}
+                        {isSelLocked ? 'Locked' : 'Lock'}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => sellUnit(selectedUnit.uid)}
@@ -3527,7 +4450,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                 ))}
               </div>
             )}
-            <div className="grid grid-cols-8 gap-1">
+            <div className="grid grid-cols-5 sm:grid-cols-10 gap-1">
               {activeCommander.bench.map((uid, slot) => {
                 const unit = uid ? activeCommander.units.find((u) => u.uid === uid) : null;
                 const def = unit ? CHAMP_BY_ID[unit.defId] : null;
@@ -3578,18 +4501,28 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                         setInspectUnitDefId(unit.defId);
                       }
                     }}
+                    onDoubleClick={() => {
+                      if (phase === 'PREP' && unit) {
+                        quickDeployBenchUnit(unit.uid);
+                      }
+                    }}
                     className={`h-10 rounded-lg border flex flex-col items-center justify-center p-0.5 transition-all cursor-pointer ${
                       isSel
-                        ? 'bg-[#E5A93B]/20 border-[#E5A93B]'
-                        : 'bg-[#141821] border-[#2C3446] hover:border-[#4A5670]'
+                        ? 'bg-[#E7B04B]/20 border-[#E7B04B]'
+                        : 'bg-[#141820] border-[#2C3545] hover:border-[#4A5670]'
                     }`}
-                    title={def ? `${def.name} ★${unit?.star}` : `Bench Slot ${slot + 1}`}
+                    title={
+                      def
+                        ? `${def.name} ★${unit?.star} (Double-click to deploy)`
+                        : `Bench Slot ${slot + 1}`
+                    }
                   >
                     {unit && def ? (
                       <CrownHexLoadoutTooltip
                         defId={unit.defId}
                         star={unit.star}
                         items={unit.items}
+                        itemStars={unit.itemStars}
                         teamLabel="Ally"
                         className="w-full h-full flex flex-col items-center justify-center"
                       >
@@ -3597,14 +4530,17 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                           className="text-[8px] font-mono leading-none"
                           style={{ color: STAR_COLORS[unit.star] }}
                         >
-                          {'★'.repeat(unit.star)}
+                          {unit.star >= 4 ? `★${unit.star}` : '★'.repeat(unit.star)}
                         </span>
                         <UnitEmblem id={unit.defId} accent={def.accent} size={20} />
                         {unit.items.length > 0 && (
                           <div className="flex items-center gap-0.5">
-                            {unit.items.map((it, i) => (
+                            {unit.items.slice(0, 3).map((it, i) => (
                               <ItemIcon key={i} id={it} size={9} color={ITEMS[it]?.color ?? '#F5B742'} />
                             ))}
+                            {unit.items.length > 3 && (
+                              <span className="text-[7px] font-mono text-[#7CE8FF]">+{unit.items.length - 3}</span>
+                            )}
                           </div>
                         )}
                       </CrownHexLoadoutTooltip>
@@ -3621,15 +4557,24 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
         {/* RIGHT COLUMN: Standings / Scout / Coach / Damage / Log + Inspector */}
         <aside className="lg:col-span-3 lg:h-full lg:min-h-0 min-w-0 flex flex-col gap-1.5 order-3">
           <div className="panel-surface rounded-xl p-2 lg:flex-1 lg:min-h-0 min-w-0 flex flex-col gap-1.5">
-            <div className="grid grid-cols-5 gap-0.5 p-1 bg-[#141821] rounded-lg shrink-0">
-              {(
-                [
-                  { id: 'standings', label: 'HP' },
-                  { id: 'scout', label: 'Scout' },
-                  { id: 'coach', label: 'Coach' },
-                  { id: 'damage', label: 'Dmg' },
-                  { id: 'log', label: 'Log' },
-                ] as const
+            <div
+              className={`grid gap-0.5 p-1 bg-[#141820] rounded-lg shrink-0 ${
+                isSimpleHud ? 'grid-cols-3' : 'grid-cols-5'
+              }`}
+            >
+              {(isSimpleHud
+                ? ([
+                    { id: 'standings', label: 'HP' },
+                    { id: 'damage', label: 'Dmg' },
+                    { id: 'log', label: 'Log' },
+                  ] as const)
+                : ([
+                    { id: 'standings', label: 'HP' },
+                    { id: 'scout', label: 'Scout' },
+                    { id: 'coach', label: 'Coach' },
+                    { id: 'damage', label: 'Dmg' },
+                    { id: 'log', label: 'Log' },
+                  ] as const)
               ).map((tab) => (
                 <button
                   key={tab.id}
@@ -3638,9 +4583,9 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                     setRightTab(tab.id);
                   }}
                   className={`py-1.5 text-[10px] font-semibold rounded-md transition-colors cursor-pointer ${
-                    rightTab === tab.id
-                      ? 'bg-[#252D3F] text-[#F5B742]'
-                      : 'text-[#8C96AC] hover:text-[#ECE8DF]'
+                    activeRightTab === tab.id
+                      ? 'bg-[#252D3F] text-[#E7B04B]'
+                      : 'text-[#8C96AC] hover:text-[#F5F1E8]'
                   }`}
                 >
                   {tab.label}
@@ -3648,7 +4593,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
               ))}
             </div>
 
-          {rightTab === 'standings' && (
+          {activeRightTab === 'standings' && (
             <div className="space-y-1.5 overflow-y-auto pr-0.5 flex-1 min-h-0">
               {sortedStandings.map((cmd, idx) => (
                 <div
@@ -3684,7 +4629,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
             </div>
           )}
 
-          {rightTab === 'scout' && (
+          {activeRightTab === 'scout' && (
             <div className="space-y-2 flex-1 min-h-0 overflow-y-auto pr-0.5 text-[11px]">
               <div className="rounded-lg bg-[#0D1324]/80 border border-white/10 p-2 space-y-1.5">
                 <div className="flex items-center justify-between text-[10px] font-semibold text-[#F5B742]">
@@ -3749,7 +4694,9 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                               <div className="min-w-0">
                                 <div className="text-[10px] font-semibold text-[#ECE8DF] truncate">
                                   {ed?.name ?? eu.defId}{' '}
-                                  <span style={{ color: STAR_COLORS[eu.star] }}>{'★'.repeat(eu.star)}</span>
+                                  <span style={{ color: STAR_COLORS[eu.star] }}>
+                                    {eu.star >= 4 ? `★${eu.star}` : '★'.repeat(eu.star)}
+                                  </span>
                                 </div>
                                 <div className="text-[9px] text-[#9BA8C7] truncate">
                                   {ed?.traits.map((t) => TRAITS[t].name).join(' · ')}
@@ -3758,7 +4705,12 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                             </div>
                             <div className="flex items-center gap-0.5 shrink-0">
                               {eu.items.map((it, idx) => (
-                                <ItemTooltip key={idx} itemId={it} contextLabel={`Enemy ${ed?.name}`}>
+                                <ItemTooltip
+                                  key={idx}
+                                  itemId={it}
+                                  itemStar={eu.itemStars?.[idx] ?? 1}
+                                  contextLabel={`Enemy ${ed?.name}`}
+                                >
                                   <span className="w-4 h-4 rounded bg-[#0B0E1A] border border-white/20 flex items-center justify-center">
                                     <ItemIcon id={it} size={10} color={ITEMS[it]?.color ?? '#F5B742'} />
                                   </span>
@@ -3775,7 +4727,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
             </div>
           )}
 
-          {rightTab === 'coach' && teamAnalysis && (
+          {activeRightTab === 'coach' && teamAnalysis && (
             <TacticalAnalyzerPanel
               analysis={teamAnalysis}
               canEdit={phase === 'PREP'}
@@ -3784,7 +4736,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
             />
           )}
 
-          {rightTab === 'damage' && (
+          {activeRightTab === 'damage' && (
             <div className="space-y-2 flex-1 min-h-0 overflow-y-auto pr-1">
               {!combatSnap ? (
                 <div className="text-xs text-[#7D869B] py-6 text-center">
@@ -3815,6 +4767,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                           casts: u.casts,
                           alive: u.alive,
                           items: u.items,
+                          itemStars: u.itemStars,
                         });
                       }}
                       className="w-full text-left space-y-1 p-1 rounded-lg hover:bg-white/5 transition-colors cursor-pointer"
@@ -3822,7 +4775,10 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                     >
                       <div className="flex items-center justify-between text-[11px]">
                         <span className="text-[#ECE8DF] truncate">
-                          {u.name} <span style={{ color: STAR_COLORS[u.star] }}>{'★'.repeat(u.star)}</span>
+                          {u.name}{' '}
+                          <span style={{ color: STAR_COLORS[u.star] }}>
+                            {u.star >= 4 ? `★${u.star}` : '★'.repeat(u.star)}
+                          </span>
                         </span>
                         <span className="font-mono tabular-nums text-[#C5CAD4]">
                           {u.damageDealt}
@@ -3850,7 +4806,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
             </div>
           )}
 
-          {rightTab === 'log' && (
+          {activeRightTab === 'log' && (
             <div className="space-y-1.5 flex-1 min-h-0 overflow-y-auto pr-1 text-xs font-mono">
               <div className="text-[10px] font-sans text-[#9BA8C7] pb-1 border-b border-white/10">
                 Readable Log · ▲ Ally · ▼ Enemy · Slow speed (0.5×) makes every hit easy to follow
@@ -3886,14 +4842,23 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
             const favUnitGear = preferences.qol.favoriteUnitItems[inspectedChamp.id] ?? [];
             const matchingUnit = selectedUnit?.defId === inspectedChamp.id ? selectedUnit : null;
             const currentStats = matchingUnit
-              ? previewUnitStatsWithItems(matchingUnit.defId, matchingUnit.star, matchingUnit.items)
+              ? previewUnitStatsWithItems(
+                  matchingUnit.defId,
+                  matchingUnit.star,
+                  matchingUnit.items,
+                  matchingUnit.itemStars
+                )
               : null;
+            const heldItemStar =
+              selectedItemIdx !== null ? getStashItemStars(activeCommander)[selectedItemIdx] ?? 1 : 1;
             const nextStats =
               matchingUnit && heldStashItemId
-                ? previewUnitStatsWithItems(matchingUnit.defId, matchingUnit.star, [
-                    ...matchingUnit.items.slice(0, 2),
-                    heldStashItemId,
-                  ])
+                ? previewUnitStatsWithItems(
+                    matchingUnit.defId,
+                    matchingUnit.star,
+                    [...matchingUnit.items.slice(0, MAX_UNIT_ITEMS - 1), heldStashItemId],
+                    [...getUnitItemStars(matchingUnit).slice(0, MAX_UNIT_ITEMS - 1), heldItemStar]
+                  )
                 : null;
             const conflictHolders =
               heldStashItemId && matchingUnit
@@ -3904,6 +4869,13 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                   heldStashItemId ? [...matchingUnit.items, heldStashItemId] : matchingUnit.items
                 )
               : null;
+            const roleMeta = getRoleShortTag(getChampionRole(inspectedChamp.id));
+            const matchingDup = matchingUnit
+              ? findAscendDuplicate(activeCommander.units, matchingUnit)
+              : null;
+            const ascendCost = matchingUnit
+              ? getUnitAscendCost(inspectedChamp.cost, matchingUnit.star, Boolean(matchingDup))
+              : 0;
             return (
               <div className="panel-surface rounded-xl px-3 py-2 space-y-1.5 text-[11px] shrink-0">
                 <div className="flex items-start justify-between gap-2">
@@ -3911,43 +4883,137 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                     <UnitEmblem id={inspectedChamp.id} accent={inspectedChamp.accent} size={28} className="shrink-0 mt-0.5" />
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="font-semibold text-[#ECE8DF] truncate">{inspectedChamp.name}</span>
-                        <span
-                          className="text-[9px] font-mono font-bold px-1 rounded bg-[#0B0E1A]"
-                          style={{ color: profile.color }}
-                          title={profile.targetLogic}
-                        >
-                          {profile.shortTag}
+                        <span className="font-semibold text-[#F5F1E8] truncate">{inspectedChamp.name}</span>
+                        {matchingUnit && (
+                          <span
+                            className="font-mono text-[10px] font-bold"
+                            style={{ color: STAR_COLORS[matchingUnit.star] }}
+                          >
+                            ★{matchingUnit.star}
+                          </span>
+                        )}
+                        <span className="text-[10px] font-medium" style={{ color: roleMeta.color }}>
+                          {roleMeta.label}
                         </span>
-                        <span
-                          className="text-[9px] font-mono"
-                          style={{ color: mastery.color }}
-                          title={`Mastery: ${mastery.label}`}
-                        >
-                          {mastery.badgeIcon} {mastery.label}
-                        </span>
+                        {!isSimpleHud && (
+                          <>
+                            <span
+                              className="text-[9px] font-mono font-bold px-1 rounded bg-[#0B0E1A]"
+                              style={{ color: profile.color }}
+                              title={profile.targetLogic}
+                            >
+                              {profile.shortTag}
+                            </span>
+                            <span
+                              className="text-[9px] font-mono"
+                              style={{ color: mastery.color }}
+                              title={`Mastery: ${mastery.label}`}
+                            >
+                              {mastery.badgeIcon} {mastery.label}
+                            </span>
+                          </>
+                        )}
                       </div>
-                      <div className="text-[#9BA3B5] leading-snug line-clamp-2 text-[10px]">
-                        <span className="text-[#E5A93B] font-medium">{inspectedChamp.abilityName}:</span>{' '}
+                      <div className="text-[#A8B1C2] leading-snug line-clamp-2 text-[10px]">
+                        <span className="text-[#E7B04B] font-medium">{inspectedChamp.abilityName}:</span>{' '}
                         {inspectedChamp.abilityDesc}
                       </div>
+                      {isSimpleHud && (
+                        <div className="text-[10px] font-mono text-[#A8B1C2] mt-1 flex items-center gap-2.5 tabular-nums">
+                          <span>HP {currentStats?.hp ?? inspectedChamp.maxHp}</span>
+                          <span>ATK {currentStats?.ad ?? inspectedChamp.ad}</span>
+                          <span>Range {inspectedChamp.range}</span>
+                        </div>
+                      )}
                     </div>
                   </div>
-                  <button
-                    onClick={() => setInspectUnitDefId(null)}
-                    className="text-[#7D869B] hover:text-[#ECE8DF] p-0.5 cursor-pointer shrink-0"
-                    aria-label="Close inspector"
-                  >
-                    <X size={13} />
-                  </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {phase === 'PREP' && matchingUnit && matchingUnit.star < MAX_UNIT_STAR && (
+                      <button
+                        type="button"
+                        onClick={() => ascendUnit(matchingUnit.uid)}
+                        title={`Ascend ${inspectedChamp.name} to ★${matchingUnit.star + 1}${
+                          matchingDup ? ' (50% duplicate discount!)' : ''
+                        }`}
+                        className="px-1.5 py-0.5 rounded bg-[#E7B04B]/18 hover:bg-[#E7B04B]/32 border border-[#E7B04B]/55 text-[9px] font-mono font-bold text-[#FFE08A] cursor-pointer whitespace-nowrap"
+                      >
+                        ★{matchingUnit.star + 1} ({ascendCost}g)
+                      </button>
+                    )}
+                    <button
+                      onClick={() => setInspectUnitDefId(null)}
+                      className="text-[#7D869B] hover:text-[#F5F1E8] p-0.5 cursor-pointer shrink-0"
+                      aria-label="Close inspector"
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
                 </div>
+
+                {/* Equipped Gear Bar with ★5 Temper & Unequip (up to 8 slots) */}
+                {matchingUnit && (
+                  <div className="pt-1 border-t border-white/8 space-y-1">
+                    <div className="flex items-center justify-between text-[9px] text-[#9BA8C7] font-mono">
+                      <span>Gear ({matchingUnit.items.length}/{MAX_UNIT_ITEMS})</span>
+                      {phase === 'PREP' && matchingUnit.items.length > 0 && (
+                        <span>Click ↑★ to Temper or × to Unequip</span>
+                      )}
+                    </div>
+                    {matchingUnit.items.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {matchingUnit.items.map((itId, eqIdx) => {
+                          const it = ITEMS[itId];
+                          const iStar = getUnitItemStars(matchingUnit)[eqIdx] ?? 1;
+                          const upCost = getItemUpgradeCost(iStar);
+                          return (
+                            <div
+                              key={`${itId}_${eqIdx}`}
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#0D1324] border border-white/12 text-[9px]"
+                            >
+                              <ItemIcon id={itId} size={10} color={it?.color ?? '#F5B742'} />
+                              <span className="text-[#ECE8DF] max-w-[68px] truncate">
+                                {it?.name.split(' ')[0]}
+                              </span>
+                              <span
+                                className="font-mono font-bold"
+                                style={{ color: STAR_COLORS[iStar] ?? '#7CE8FF' }}
+                              >
+                                ★{iStar}
+                              </span>
+                              {phase === 'PREP' && iStar < MAX_ITEM_STAR && (
+                                <button
+                                  type="button"
+                                  onClick={() => upgradeEquippedItem(matchingUnit.uid, eqIdx)}
+                                  title={`Temper ${it?.name} to ★${iStar + 1} (${upCost}g)`}
+                                  className="px-1 rounded bg-[#7CE8FF]/15 hover:bg-[#7CE8FF]/30 text-[#7CE8FF] font-mono font-bold cursor-pointer"
+                                >
+                                  ↑{upCost}g
+                                </button>
+                              )}
+                              {phase === 'PREP' && (
+                                <button
+                                  type="button"
+                                  onClick={() => unequipUnitItem(matchingUnit.uid, eqIdx)}
+                                  title={`Unequip ${it?.name} back to Bag`}
+                                  className="text-[#9BA8C7] hover:text-[#FFA8A4] cursor-pointer px-0.5"
+                                >
+                                  ×
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Stat Preview Delta when holding a Stash item + Favorite Gear */}
                 {currentStats && nextStats && heldStashItemId && (
-                  <div className="rounded-lg bg-[#0D1324] border border-[#F5B742]/35 px-2 py-1 text-[10px] font-mono space-y-0.5">
-                    <div className="flex items-center justify-between text-[#F5B742]">
-                      <span>Equipping {ITEMS[heldStashItemId]?.name}</span>
-                      {conflictHolders.length > 0 && (
+                  <div className="rounded-lg bg-[#141820] border border-[#E7B04B]/35 px-2 py-1 text-[10px] font-mono space-y-0.5">
+                    <div className="flex items-center justify-between text-[#E7B04B]">
+                      <span>Equipping {ITEMS[heldStashItemId]?.name} ★{heldItemStar}</span>
+                      {!isSimpleHud && conflictHolders.length > 0 && (
                         <span className="text-[#FFCB63]">Also on {conflictHolders[0].name}</span>
                       )}
                     </div>
@@ -3962,14 +5028,14 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                   </div>
                 )}
 
-                {comboNote && (
+                {!isSimpleHud && comboNote && (
                   <div className="text-[10px] text-[#7CECC2] leading-tight truncate" title={comboNote}>
                     {comboNote}
                   </div>
                 )}
 
-                {/* Recommended Gear with Why Reasoning + Pin Favorite */}
-                {insight.recommendedItems.length > 0 && (
+                {/* Recommended Gear with Why Reasoning + Pin Favorite (Full HUD) */}
+                {!isSimpleHud && insight.recommendedItems.length > 0 && (
                   <div className="flex items-center justify-between gap-1 pt-1 border-t border-white/8">
                     <div className="flex items-center gap-1 min-w-0">
                       <span className="text-[9px] text-[#9BA8C7] shrink-0">Rec:</span>
@@ -4025,26 +5091,33 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
 
       {/* BOTTOM SHOP TRAY (compact, always fits in one screen) */}
       <div className="panel-surface rounded-xl p-1.5 sm:p-2 shrink-0 flex flex-col lg:flex-row gap-2 items-stretch">
-        {/* Level / XP / Economy Controls */}
-        <div className="lg:w-56 shrink-0 flex flex-col justify-between gap-1 bg-[#141821] border border-[#242B3B] rounded-xl p-2">
+        {/* Level / XP / HP Fortify / Economy Controls */}
+        <div className="lg:w-64 shrink-0 flex flex-col justify-between gap-1 bg-[#141820] border border-[#2C3545] rounded-xl p-2">
           <div>
             <div className="flex items-center justify-between text-xs mb-0.5">
-              <span className="font-semibold text-[#ECE8DF]">Level {activeCommander.level}</span>
-              <span className="font-mono text-[10px] text-[#9BA3B5] tabular-nums">
-                {activeCommander.level >= 10 ? 'MAX' : `${activeCommander.xp}/${xpNeeded} XP`}
+              <span className="font-semibold text-[#F5F1E8]">Level {activeCommander.level}</span>
+              <span className="font-mono text-[10px] text-[#A8B1C2] tabular-nums">
+                {activeCommander.level >= MAX_COMMANDER_LEVEL ? 'MAX (18)' : `${activeCommander.xp}/${xpNeeded} XP`}
               </span>
             </div>
-            <div className="w-full h-1 bg-[#0C0F14] rounded-full overflow-hidden mb-0.5">
+            <div className="w-full h-1 bg-[#0C0F14] rounded-full overflow-hidden mb-1">
               <div
                 className="h-full bg-[#5B94DC] transition-all duration-200"
-                style={{ width: `${activeCommander.level >= 10 ? 100 : (activeCommander.xp / xpNeeded) * 100}%` }}
+                style={{
+                  width: `${
+                    activeCommander.level >= MAX_COMMANDER_LEVEL ? 100 : (activeCommander.xp / xpNeeded) * 100
+                  }%`,
+                }}
               />
             </div>
-            <div className="flex items-center justify-between text-[9px] font-mono text-[#8A94A8] tabular-nums">
-              <span className="text-[#B0B8C7]">{odds[0]}%</span>
-              <span className="text-[#5CC492]">{odds[1]}%</span>
-              <span className="text-[#72A7EC]">{odds[2]}%</span>
-              <span className="text-[#F0BC5A]">{odds[3]}%</span>
+            <div
+              className="flex items-center justify-between text-[9px] font-mono text-[#A8B1C2] tabular-nums cursor-help"
+              title="Shop roll odds by champion gold cost. Level up to deploy up to 18 heroes."
+            >
+              <span className="text-[#C7CDD9]">1g:{odds[0]}%</span>
+              <span className="text-[#5CC492]">2g:{odds[1]}%</span>
+              <span className="text-[#72A7EC]">3g:{odds[2]}%</span>
+              <span className="text-[#E7B04B]">4g:{odds[3]}%</span>
             </div>
           </div>
 
@@ -4052,16 +5125,16 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
             <button
               onClick={buyXp}
               disabled={phase !== 'PREP'}
-              className="py-1 px-1 rounded-lg bg-[#202736] hover:bg-[#2A3347] disabled:opacity-40 border border-[#2C3446] text-[10px] font-medium text-[#ECE8DF] transition-colors cursor-pointer"
-              title="Buy +6 Commander XP (Shortcut: F)"
+              className="py-1 px-1 rounded-lg bg-[#1E2532] hover:bg-[#273040] disabled:opacity-40 border border-[#343E4F] text-[10px] font-medium text-[#F5F1E8] transition-colors cursor-pointer"
+              title="Buy +7 Commander XP (+1 board cap up to 18, Shortcut: F)"
             >
-              +6 XP (4g)
+              +7 XP (4g)
             </button>
             <button
               onClick={rerollShop}
               disabled={phase !== 'PREP'}
-              className="py-1 px-1 rounded-lg bg-[#E5A93B]/15 hover:bg-[#E5A93B]/25 disabled:opacity-40 border border-[#E5A93B]/45 text-[10px] font-semibold text-[#F6CA70] transition-colors inline-flex items-center justify-center gap-1 cursor-pointer"
-              title="Shortcut: D"
+              className="py-1 px-1 rounded-lg bg-[#E7B04B]/15 hover:bg-[#E7B04B]/25 disabled:opacity-40 border border-[#E7B04B]/45 text-[10px] font-semibold text-[#F6CA70] transition-colors inline-flex items-center justify-center gap-1 cursor-pointer"
+              title="Refresh Shop Heroes (Shortcut: D · Keys 1-5 buy slots)"
             >
               <RefreshCw size={10} />
               {activeCommander.freeRerolls > 0 ? `Free (${activeCommander.freeRerolls})` : '2g'}
@@ -4072,22 +5145,53 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
               className={`py-1 px-1 rounded-lg border text-[10px] font-medium transition-colors inline-flex items-center justify-center gap-1 cursor-pointer ${
                 activeCommander.shopLocked
                   ? 'bg-[#5B94DC]/20 border-[#5B94DC] text-[#A8CBFA]'
-                  : 'bg-[#202736] border-[#2C3446] text-[#ECE8DF] hover:bg-[#2A3347]'
+                  : 'bg-[#1E2532] border-[#343E4F] text-[#F5F1E8] hover:bg-[#273040]'
               }`}
-              title="Shortcut: L"
+              title="Freeze shop for next round (Shortcut: L)"
             >
               {activeCommander.shopLocked ? <Lock size={10} /> : <Unlock size={10} />}
               {activeCommander.shopLocked ? 'Locked' : 'Lock'}
             </button>
           </div>
-          <button
-            onClick={autoPlaceFormation}
-            disabled={phase !== 'PREP'}
-            className="w-full py-1 rounded-lg bg-[#1D2542] hover:bg-[#263156] disabled:opacity-40 border border-white/12 text-[10px] font-medium text-[#C7D0E4] transition-colors cursor-pointer"
-            title="Auto-deploy bench units (frontline tanks, backline ranged)"
-          >
-            Auto-Place Squad
-          </button>
+          <div className="grid grid-cols-3 gap-1">
+            <button
+              onClick={fortifyCommanderHp}
+              disabled={phase !== 'PREP'}
+              className="py-1 px-1 rounded-lg bg-[#1A332B] hover:bg-[#224439] disabled:opacity-40 border border-[#36D399]/45 text-[9.5px] font-semibold text-[#7CECC2] transition-colors inline-flex items-center justify-center gap-0.5 cursor-pointer whitespace-nowrap"
+              title="Upgrade Commander Max HP by +15 and heal +15 HP immediately"
+            >
+              <Heart size={9} />
+              +15 HP ({fortifyCost}g)
+            </button>
+            <button
+              type="button"
+              onClick={() => bestAscend && ascendUnit(bestAscend.unit.uid)}
+              disabled={phase !== 'PREP' || !bestAscend}
+              className={`py-1 px-1 rounded-lg border text-[9.5px] font-semibold transition-colors inline-flex items-center justify-center gap-0.5 whitespace-nowrap ${
+                bestAscend
+                  ? 'bg-[#E7B04B]/22 hover:bg-[#E7B04B]/35 border-[#E7B04B]/70 text-[#FFE8A3] cursor-pointer'
+                  : 'bg-[#1C222D] border-white/10 text-[#7D869B] opacity-50 cursor-not-allowed'
+              }`}
+              title={
+                bestAscend
+                  ? `Quick Ascend ${bestAscend.def?.name ?? 'Hero'} to ★${bestAscend.unit.star + 1} for ${bestAscend.cost}g${
+                      bestAscend.dup ? ' (50% duplicate discount!)' : ''
+                    }`
+                  : 'No affordable board hero ascension yet'
+              }
+            >
+              <Sparkles size={9} />
+              {bestAscend ? `★${bestAscend.unit.star + 1} (${bestAscend.cost}g)` : 'Ascend'}
+            </button>
+            <button
+              onClick={autoPlaceFormation}
+              disabled={phase !== 'PREP'}
+              className="py-1 px-1 rounded-lg bg-[#1C222D] hover:bg-[#252D3B] disabled:opacity-40 border border-white/12 text-[9.5px] font-medium text-[#D6D9E2] transition-colors cursor-pointer whitespace-nowrap"
+              title="Auto-deploy bench units (frontline tanks on Row 4, ranged on Rows 5–6)"
+            >
+              Auto-Place
+            </button>
+          </div>
         </div>
 
         {/* 5 Shop Cards */}
@@ -4097,7 +5201,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
               return (
                 <div
                   key={idx}
-                  className="rounded-xl border border-dashed border-white/10 bg-[#11141B]/35 flex items-center justify-center text-xs text-[#5A647B] min-h-[76px]"
+                  className="rounded-xl border border-dashed border-white/10 bg-[#101318]/45 flex items-center justify-center text-xs text-[#6B768C] min-h-[76px]"
                 >
                   Sold
                 </div>
@@ -4105,7 +5209,12 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
             }
             const def = CHAMP_BY_ID[defId];
             const ownedCount = activeCommander.units.filter((u) => u.defId === defId && u.star === 1).length;
+            const hasAscendTarget = activeCommander.units.some(
+              (u) => u.defId === defId && u.star >= 2 && u.star < MAX_UNIT_STAR
+            );
             const canAfford = activeCommander.gold >= def.cost;
+            const roleKey = getChampionRole(def.id);
+            const roleMeta = getRoleShortTag(roleKey);
             return (
               <button
                 key={idx}
@@ -4117,6 +5226,8 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                     ? 'card-gilded pair-highlight -translate-y-0.5'
                     : ownedCount === 1
                     ? 'card-surface border-[#36D399]/60 shadow-[0_0_16px_rgba(54,211,153,0.16)]'
+                    : hasAscendTarget
+                    ? 'card-surface border-[#7CE8FF]/55 shadow-[0_0_14px_rgba(124,232,255,0.14)]'
                     : canAfford
                     ? 'card-surface'
                     : 'card-surface opacity-60'
@@ -4124,25 +5235,35 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
               >
                 <div className="flex items-start justify-between gap-1">
                   <UnitEmblem id={def.id} accent={def.accent} size={32} />
-                  <span
-                    className="font-mono text-xs font-semibold tabular-nums"
-                    style={{ color: COST_COLORS[def.cost] }}
-                  >
-                    {def.cost}g
-                  </span>
+                  <div className="flex flex-col items-end leading-tight">
+                    <span
+                      className="font-mono text-xs font-semibold tabular-nums"
+                      style={{ color: COST_COLORS[def.cost] }}
+                    >
+                      {def.cost}g
+                    </span>
+                    <span
+                      className="text-[9px] font-medium"
+                      style={{ color: roleMeta.color }}
+                      title={roleMeta.label}
+                    >
+                      {roleKey}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="mt-1">
-                  <div className="text-xs font-semibold text-[#ECE8DF] truncate flex items-center justify-between gap-1">
+                  <div className="text-xs font-semibold text-[#F5F1E8] truncate flex items-center justify-between gap-1">
                     <span className="truncate">{def.name}</span>
-                    {ownedCount >= 2 && (
-                      <span className="text-[10px] font-mono text-[#F5C758] shrink-0">★2!</span>
-                    )}
-                    {ownedCount === 1 && (
+                    {ownedCount >= 2 ? (
+                      <span className="text-[10px] font-mono text-[#E7B04B] shrink-0">★2!</span>
+                    ) : ownedCount === 1 ? (
                       <span className="text-[10px] font-mono text-[#68D3A8] shrink-0">Pair</span>
-                    )}
+                    ) : hasAscendTarget ? (
+                      <span className="text-[9px] font-mono text-[#7CE8FF] shrink-0">50%↑</span>
+                    ) : null}
                   </div>
-                  <div className="flex items-center gap-2 text-[10px] text-[#A6AEC0] mt-0.5">
+                  <div className="flex items-center gap-2 text-[10px] text-[#A8B1C2] mt-0.5">
                     {def.traits.map((t) => (
                       <span key={t} className="inline-flex items-center gap-1 truncate">
                         <TraitIcon id={t} size={10} color={TRAITS[t].color} />
@@ -4227,7 +5348,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                   {roundSummary.damageToPlayer.unitBreakdown.map((u, i) => (
                     <div key={i} className="flex justify-between text-[#E5E9F0]">
                       <span>
-                        Surviving {u.name} ({'★'.repeat(u.star)})
+                        Surviving {u.name} ({u.star >= 4 ? `★${u.star}` : '★'.repeat(u.star)})
                       </span>
                       <span>-{u.damage}</span>
                     </div>
@@ -4236,8 +5357,25 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
               </div>
             )}
 
+            {/* Plain-English Battle Takeaway */}
+            {roundSummary.outcomeAnalysis && (
+              <div className="bg-[#151A23] border border-[#343E4F] rounded-xl p-3.5 space-y-1.5 text-left">
+                <div className="text-xs font-semibold text-[#E7B04B]">
+                  {roundSummary.outcomeAnalysis.headline}
+                </div>
+                <div className="space-y-0.5 text-xs text-[#D6D9E2]">
+                  {roundSummary.outcomeAnalysis.reasons.map((reason, i) => (
+                    <div key={i}>• {reason}</div>
+                  ))}
+                </div>
+                <div className="text-xs text-[#6FE3B5] pt-1 border-t border-white/8">
+                  {roundSummary.outcomeAnalysis.nextStepTip}
+                </div>
+              </div>
+            )}
+
             {/* Gold & Loot */}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#A6AEC0] font-mono tabular-nums">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#A8B1C2] font-mono tabular-nums">
               <span>Base +{roundSummary.goldEarned.base}g</span>
               <span>Interest +{roundSummary.goldEarned.interest}g</span>
               <span>Streak +{roundSummary.goldEarned.streak}g</span>
@@ -4282,48 +5420,65 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
 
             {roundSummary.shrineAvailable && !shrineClaimed && (
               <div className="bg-[#141A2E] border border-[#F5B742]/35 rounded-xl p-3.5 space-y-2">
-                <div className="text-xs font-semibold text-[#F5B742]">NPC Shrine Reward — Choose One</div>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="text-xs font-semibold text-[#F5B742]">Sanctuary Shrine Blessing — Choose One</div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   <button
                     onClick={() => {
                       sfx.heal();
                       setCommanders((prev) =>
                         prev.map((c, i) =>
-                          i === 0 ? { ...c, hp: Math.min(c.maxHp, c.hp + 8) } : c
+                          i === 0 ? { ...c, hp: Math.min(c.maxHp, c.hp + 15) } : c
                         )
                       );
                       setShrineClaimed(true);
-                      showToast('Shrine blessing: +8 HP restored!');
+                      showToast('Shrine blessing: +15 HP restored!');
                     }}
                     className="py-2 px-2 rounded-lg bg-[#1A332B] hover:bg-[#23453B] border border-[#36D399]/45 text-[11px] font-semibold text-[#7CECC2] cursor-pointer"
                   >
-                    +8 HP Mend
+                    +15 HP Mend
+                  </button>
+                  <button
+                    onClick={() => {
+                      sfx.heal();
+                      setCommanders((prev) =>
+                        prev.map((c, i) =>
+                          i === 0
+                            ? { ...c, maxHp: c.maxHp + 10, hp: Math.min(c.maxHp + 10, c.hp + 10) }
+                            : c
+                        )
+                      );
+                      setShrineClaimed(true);
+                      showToast('Shrine blessing: +10 Max HP & +10 HP restored!');
+                    }}
+                    className="py-2 px-2 rounded-lg bg-[#152D38] hover:bg-[#1E3F4E] border border-[#7CE8FF]/45 text-[11px] font-semibold text-[#7CE8FF] cursor-pointer"
+                  >
+                    +10 Max HP &amp; Heal
                   </button>
                   <button
                     onClick={() => {
                       sfx.buy();
                       setCommanders((prev) =>
-                        prev.map((c, i) => (i === 0 ? { ...c, gold: c.gold + 6 } : c))
+                        prev.map((c, i) => (i === 0 ? { ...c, gold: c.gold + 8 } : c))
                       );
                       setShrineClaimed(true);
-                      showToast('Shrine blessing: +6 Bonus Gold!');
+                      showToast('Shrine blessing: +8 Bonus Gold!');
                     }}
                     className="py-2 px-2 rounded-lg bg-[#2A2315] hover:bg-[#3A301C] border border-[#F5B742]/45 text-[11px] font-semibold text-[#FFCB63] cursor-pointer"
                   >
-                    +6 Gold
+                    +8 Gold
                   </button>
                   <button
                     onClick={() => {
                       sfx.merge();
                       setCommanders((prev) =>
-                        prev.map((c, i) => (i === 0 ? addXpToCommander(c, 6) : c))
+                        prev.map((c, i) => (i === 0 ? addXpToCommander(c, 8) : c))
                       );
                       setShrineClaimed(true);
-                      showToast('Shrine blessing: +6 XP gained!');
+                      showToast('Shrine blessing: +8 XP gained!');
                     }}
                     className="py-2 px-2 rounded-lg bg-[#1B243E] hover:bg-[#253154] border border-[#6C9CE6]/45 text-[11px] font-semibold text-[#A8CBFA] cursor-pointer"
                   >
-                    +6 XP
+                    +8 XP
                   </button>
                 </div>
               </div>
@@ -4364,6 +5519,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                             casts: u.casts,
                             alive: u.alive,
                             items: u.items,
+                            itemStars: u.itemStars,
                           });
                         }}
                         className="px-2 py-1.5 rounded-lg bg-[#0D1324] hover:bg-[#17203A] border border-white/10 text-left cursor-pointer"
@@ -4378,7 +5534,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                           <span className="font-mono text-[#F5B742] shrink-0">{u.damageDealt}</span>
                         </div>
                         <div className="text-[9px] font-mono text-[#9BA8C7] flex justify-between">
-                          <span>{'★'.repeat(u.star)}</span>
+                          <span>{u.star >= 4 ? `★${u.star}` : '★'.repeat(u.star)}</span>
                           <span>{u.kills} KO · {u.healingDone + u.shieldsGranted} H/S</span>
                         </div>
                       </button>
@@ -4420,6 +5576,16 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                 roundsSurvived={round}
                 damageDealt={matchRewardsState.damageDealt}
               />
+            )}
+            {gameOverInfo.won && mode !== 'versus' && (
+              <button
+                onClick={continueEndlessOrNextTier}
+                className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#193A32] to-[#1D3554] hover:from-[#214D43] hover:to-[#27466E] border border-[#7CE8FF]/55 text-[#7CE8FF] font-semibold text-sm transition-all cursor-pointer"
+              >
+                {mode === 'ladder'
+                  ? `Enter Next Ladder Tier (Runs ${round + 1}–${round + 10} · +20 Max HP & +35 Heal)`
+                  : `Continue Endless Mode (Round ${round + 1}+ · +20 Max HP & +35 Heal)`}
+              </button>
             )}
             <div className="grid grid-cols-2 gap-3 pt-1">
               <button

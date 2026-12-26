@@ -304,13 +304,13 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({ initialTab = '
               <div className="rounded-lg bg-[#0B0E1A]/75 border border-white/8 p-2.5">
                 <div className="font-semibold text-[#F2EEE4]">Crown Hex Match XP</div>
                 <p className="text-[#9BA8C7] mt-0.5">
-                  Gain +4 XP automatically after every round, or spend 4g for +6 XP. Practice mode starts at Lv.3 with 24g.
+                  Gain +4 XP automatically after every round, or spend 4g for +7 XP. Practice mode starts at Lv.3 with 28g.
                 </p>
               </div>
               <div className="rounded-lg bg-[#0B0E1A]/75 border border-white/8 p-2.5">
                 <div className="font-semibold text-[#F2EEE4]">Expected Match Pace</div>
                 <p className="text-[#9BA8C7] mt-0.5">
-                  Hit Lv.4 by Round 3, Lv.6 by Round 6, and Lv.7–8 late game for higher 3–4g carry odds &amp; team cap.
+                  Hit Lv.4 by Round 3, Lv.6 by Round 6, and Lv.8–10 late game for higher 3–4g carry odds &amp; larger team cap.
                 </p>
               </div>
             </div>
