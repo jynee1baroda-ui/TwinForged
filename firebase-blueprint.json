@@ -133,7 +133,7 @@
       "properties": {
         "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "game": { "type": "string", "enum": ["crown-hex", "banner-clash"] },
-        "mode": { "type": "string", "enum": ["solo", "versus", "siege", "gauntlet"] },
+        "mode": { "type": "string", "enum": ["solo", "versus", "siege", "gauntlet", "ladder"] },
         "result": { "type": "string", "enum": ["win", "loss", "p1-win", "p2-win"] },
         "placement": { "type": "number" },
         "roundReached": { "type": "number" },

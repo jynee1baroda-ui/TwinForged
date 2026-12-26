@@ -1,8 +1,9 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Shield, Sparkles } from 'lucide-react';
+import { Shield } from 'lucide-react';
 import { AugmentDef } from '../games/crownHex/types';
 import { usePlayer } from '../context/PlayerContext';
+import { BoonIcon } from './UnitArt';
 
 const COMBAT_AURA_BOONS = new Set([
   'blood_oath',
@@ -133,16 +134,7 @@ export const BoonTooltip: React.FC<BoonTooltipProps> = ({
             className="fixed z-[95] w-72 max-w-[calc(100vw-24px)] modal-frame rounded-xl p-3.5 text-left space-y-2 shadow-2xl pointer-events-auto"
           >
             <div className="flex items-start gap-2.5">
-              <div
-                className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border"
-                style={{
-                  backgroundColor: meta.bg,
-                  borderColor: meta.border,
-                  color: meta.color,
-                }}
-              >
-                <Sparkles size={17} />
-              </div>
+              <BoonIcon id={augment.id} tier={augment.tier} size={38} className="shrink-0" />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-bold text-[#F2EEE4] truncate">

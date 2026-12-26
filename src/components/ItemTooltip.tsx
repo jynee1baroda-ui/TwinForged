@@ -151,8 +151,8 @@ export const ItemTooltip: React.FC<ItemTooltipProps> = ({
           >
             {/* Header */}
             <div className="flex items-start gap-2.5">
-              <div className="w-10 h-10 rounded-lg bg-[#0B0E1A] border border-white/15 flex items-center justify-center shrink-0">
-                <ItemIcon id={item.id} size={22} color={item.color} />
+              <div className="w-10 h-10 rounded-xl bg-[#20150D] border border-[#7A5028]/70 shadow-inner flex items-center justify-center shrink-0">
+                <ItemIcon id={item.id} size={26} color={item.color} />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">

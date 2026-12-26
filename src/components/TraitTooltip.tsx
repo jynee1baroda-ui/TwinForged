@@ -103,15 +103,7 @@ export const TraitTooltip: React.FC<TraitTooltipProps> = ({
           >
             {/* Header */}
             <div className="flex items-start gap-2.5">
-              <div
-                className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border"
-                style={{
-                  backgroundColor: `${trait.color}22`,
-                  borderColor: `${trait.color}66`,
-                }}
-              >
-                <TraitIcon id={trait.id} size={18} color={trait.color} />
-              </div>
+              <TraitIcon id={trait.id} size={36} color={trait.color} className="shrink-0" />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-bold text-[#F2EEE4] truncate">{trait.name}</span>

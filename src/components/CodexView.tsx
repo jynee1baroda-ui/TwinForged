@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Medal, Scale, Search, Shield, Star, X } from 'lucide-react';
-import { CHAMPIONS, CRAFTED_ITEMS, ITEMS, RELIC_ITEMS, TRAITS } from '../games/crownHex/data';
+import { AUGMENTS, CHAMPIONS, CRAFTED_ITEMS, ITEMS, RELIC_ITEMS, TRAITS } from '../games/crownHex/data';
 import { BC_FOODS, BC_UNITS } from '../games/bannerClash/data';
 import { RARITY_MARKERS } from '../lib/preferences';
 import { usePlayer } from '../context/PlayerContext';
@@ -12,10 +12,10 @@ import {
   getUnitMasteryInfo,
   getUnitStrategicInsight,
 } from '../lib/packageSystems';
-import { FoodIcon, ItemIcon, TraitIcon, UnitEmblem } from './UnitArt';
+import { BoonIcon, FoodIcon, ItemIcon, TraitIcon, UnitEmblem } from './UnitArt';
 import { ItemTooltip } from './ItemTooltip';
 
-type Tab = 'champions' | 'traits' | 'items' | 'archetypes' | 'beasts' | 'foods' | 'modes';
+type Tab = 'champions' | 'traits' | 'items' | 'boons' | 'archetypes' | 'beasts' | 'foods' | 'modes';
 
 export const CodexView: React.FC = () => {
   const { preferences, toggleFavoriteItem } = usePlayer();
@@ -101,6 +101,7 @@ export const CodexView: React.FC = () => {
             { id: 'champions', label: `Heroes (${CHAMPIONS.length})` },
             { id: 'traits', label: 'Traits' },
             { id: 'items', label: `Weapons & Relics (${CRAFTED_ITEMS.length})` },
+            { id: 'boons', label: `Boons (${AUGMENTS.length})` },
             { id: 'archetypes', label: `AI Archetypes (${AI_ARCHETYPES.length})` },
             { id: 'beasts', label: `Banner Units (${BC_UNITS.length})` },
             { id: 'foods', label: `Provisions (${BC_FOODS.length})` },
@@ -378,6 +379,54 @@ export const CodexView: React.FC = () => {
               );
             })}
           </div>
+        </div>
+      )}
+
+      {tab === 'boons' && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {AUGMENTS.filter(
+            (b) =>
+              !q ||
+              b.name.toLowerCase().includes(q) ||
+              b.description.toLowerCase().includes(q) ||
+              b.tier.toLowerCase().includes(q)
+          ).map((b) => {
+            const tierColor =
+              b.tier === 'prismatic'
+                ? '#7CE8FF'
+                : b.tier === 'gold'
+                ? '#F5C758'
+                : '#D2D8E4';
+            return (
+              <div
+                key={b.id}
+                className={`card-surface rounded-xl p-5 space-y-3 transition-all flex flex-col justify-between ${
+                  b.tier === 'prismatic'
+                    ? 'border-[#7CE8FF]/50 shadow-[0_0_14px_rgba(124,232,255,0.12)]'
+                    : b.tier === 'gold'
+                    ? 'border-[#E5A93B]/45'
+                    : 'border-white/10'
+                }`}
+              >
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-3">
+                      <BoonIcon id={b.id} tier={b.tier} size={40} className="shrink-0" />
+                      <div>
+                        <h3 className="font-display text-lg font-semibold text-[#ECE8DF]">{b.name}</h3>
+                        <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: tierColor }}>
+                          {b.tier} Tier Boon
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <p className="text-xs text-[#A6AEC0] leading-relaxed pt-2 border-t border-white/5">
+                    {b.description}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
 

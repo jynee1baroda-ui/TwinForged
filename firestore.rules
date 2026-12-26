@@ -147,7 +147,7 @@ service cloud.firestore {
         ])
         && data.ownerId is string && data.ownerId == userId
         && (data.game == 'crown-hex' || data.game == 'banner-clash')
-        && (data.mode == 'solo' || data.mode == 'versus' || data.mode == 'siege' || data.mode == 'gauntlet')
+        && (data.mode == 'solo' || data.mode == 'versus' || data.mode == 'siege' || data.mode == 'gauntlet' || data.mode == 'ladder')
         && (data.result == 'win' || data.result == 'loss' || data.result == 'p1-win' || data.result == 'p2-win')
         && data.roundReached is number && data.roundReached >= 0 && data.roundReached <= 200
         && (!('placement' in data) || (data.placement is number && data.placement >= 1 && data.placement <= 16))

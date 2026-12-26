@@ -36,7 +36,7 @@ import {
 import { BoonTooltip } from '../../components/BoonTooltip';
 import { ItemTooltip } from '../../components/ItemTooltip';
 import { TraitTooltip } from '../../components/TraitTooltip';
-import { ItemIcon, TraitIcon, UnitEmblem } from '../../components/UnitArt';
+import { BoonIcon, ItemIcon, TraitIcon, UnitEmblem } from '../../components/UnitArt';
 import { ASSETS } from '../../lib/assets';
 import { sfx } from '../../lib/audio';
 import {
@@ -1810,8 +1810,8 @@ export const CoopDoubleBoardGame: React.FC<CoopDoubleBoardGameProps> = ({ launch
                 if (!aug) return null;
                 return (
                   <BoonTooltip key={`${augId}_${idx}`} augment={aug} className="inline-block">
-                    <div className="px-2 py-1 rounded-lg bg-[#5BA4F5]/14 border border-[#5BA4F5]/40 text-[11px] font-semibold text-[#9ED0FF] inline-flex items-center gap-1 cursor-default">
-                      <Sparkles size={11} />
+                    <div className="px-2 py-1 rounded-lg bg-[#5BA4F5]/14 border border-[#5BA4F5]/40 text-[11px] font-semibold text-[#9ED0FF] inline-flex items-center gap-1.5 cursor-default">
+                      <BoonIcon id={aug.id} tier={aug.tier} size={15} />
                       {aug.name}
                     </div>
                   </BoonTooltip>
@@ -2043,13 +2043,18 @@ export const CoopDoubleBoardGame: React.FC<CoopDoubleBoardGameProps> = ({ launch
                   <button
                     type="button"
                     onClick={() => handlePickBoon(aug)}
-                    className="w-full h-full panel-surface rounded-xl p-4 text-left border border-white/12 hover:border-[#F5B742] transition-all cursor-pointer space-y-2"
+                    className="w-full h-full panel-surface rounded-xl p-4 text-left border border-white/12 hover:border-[#F5B742] transition-all cursor-pointer space-y-2 flex flex-col justify-between"
                   >
-                    <div className="text-[10px] uppercase font-bold tracking-wider text-[#F5B742]">
-                      {aug.tier}
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <BoonIcon id={aug.id} tier={aug.tier} size={36} className="shrink-0" />
+                        <span className="text-[10px] uppercase font-bold tracking-wider text-[#F5C758]">
+                          {aug.tier}
+                        </span>
+                      </div>
+                      <div className="text-sm font-bold text-[#F2EEE4]">{aug.name}</div>
+                      <p className="text-[11px] text-[#94A1BE] leading-snug mt-1">{aug.description}</p>
                     </div>
-                    <div className="text-sm font-bold text-[#F2EEE4]">{aug.name}</div>
-                    <p className="text-[11px] text-[#94A1BE] leading-snug">{aug.description}</p>
                   </button>
                 </BoonTooltip>
               ))}

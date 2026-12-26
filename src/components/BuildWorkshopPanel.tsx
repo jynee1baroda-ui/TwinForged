@@ -42,7 +42,7 @@ import {
   getUnitBehaviorProfile,
   getUnitStrategicInsight,
 } from '../lib/packageSystems';
-import { ItemIcon, TraitIcon, UnitEmblem } from './UnitArt';
+import { BoonIcon, ItemIcon, TraitIcon, UnitEmblem } from './UnitArt';
 import { sfx } from '../lib/audio';
 
 const WORKSHOP_BUILDS_KEY = 'twinforge_workshop_builds_v1';
@@ -813,7 +813,7 @@ export const BuildWorkshopPanel: React.FC = () => {
                       type="button"
                       onClick={() => toggleBoon(aug.id)}
                       title={aug.description}
-                      className={`px-2 py-0.5 rounded-md border text-[10px] font-medium cursor-pointer transition-colors ${
+                      className={`px-2 py-1 rounded-md border text-[10px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
                         active
                           ? aug.tier === 'prismatic'
                             ? 'bg-[#7CE8FF]/20 border-[#7CE8FF] text-[#B4F3FF]'
@@ -821,6 +821,7 @@ export const BuildWorkshopPanel: React.FC = () => {
                           : 'bg-[#0B0E1A]/70 border-white/12 text-[#9BA8C7] hover:border-white/30'
                       }`}
                     >
+                      <BoonIcon id={aug.id} tier={aug.tier} size={14} className="shrink-0" />
                       {aug.name}
                     </button>
                   );

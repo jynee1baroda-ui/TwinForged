@@ -45,7 +45,7 @@ import { CoopModal } from '../../components/CoopModal';
 import { FormationLabModal, SavedFormationEntry } from '../../components/FormationLabModal';
 import { QuickPlayGuide } from '../../components/QuickPlayGuide';
 import { SaveLoadModal } from '../../components/SaveLoadModal';
-import { ItemIcon, TraitIcon, UnitEmblem } from '../../components/UnitArt';
+import { BoonIcon, ItemIcon, TraitIcon, UnitEmblem } from '../../components/UnitArt';
 import { BoonTooltip } from '../../components/BoonTooltip';
 import { ItemTooltip } from '../../components/ItemTooltip';
 import { TraitTooltip } from '../../components/TraitTooltip';
@@ -2928,17 +2928,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
             >
               <div>
                 <div className="flex items-center justify-between mb-5">
-                  <div
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center border ${
-                      aug.tier === 'prismatic'
-                        ? 'bg-[#7CE8FF]/18 border-[#7CE8FF]/55 text-[#7CE8FF]'
-                        : aug.tier === 'gold'
-                        ? 'bg-[#E5A93B]/18 border-[#E5A93B]/45 text-[#F5C758]'
-                        : 'bg-[#202736] border-white/10 text-[#C5CAD4]'
-                    }`}
-                  >
-                    <Sparkles size={19} />
-                  </div>
+                  <BoonIcon id={aug.id} tier={aug.tier} size={44} className="shrink-0" />
                   <span
                     className={`text-xs font-medium ${
                       aug.tier === 'prismatic' ? 'text-[#7CE8FF]' : 'text-[#C4A86B]'
@@ -3657,7 +3647,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                             className="flex items-center justify-between gap-1.5 px-2 py-1 rounded-md bg-[#0E131F]/80 hover:bg-[#192136] border border-white/8 hover:border-[#F0BC5A]/45 text-[11px] cursor-help transition-colors focus:outline-none focus:border-[#F0BC5A]"
                           >
                             <span className="inline-flex items-center gap-1.5 min-w-0">
-                              <Sparkles size={10} style={{ color: tierColor }} className="shrink-0" />
+                              <BoonIcon id={aid} tier={aug.tier} size={15} className="shrink-0" />
                               <span className="truncate font-medium" style={{ color: tierColor }}>
                                 {aug.name}
                               </span>
