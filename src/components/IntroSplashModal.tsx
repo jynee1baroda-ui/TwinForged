@@ -92,7 +92,7 @@ export const IntroSplashModal: React.FC<IntroSplashModalProps> = ({
             <div className="text-xs text-[#9BA8C7]">
               {user ? (
                 <span className="text-[#36D399] font-semibold inline-flex items-center gap-1.5">
-                  <Cloud size={14} /> Signed in as {user.displayName || user.email}
+                  <Cloud size={14} /> Private cloud vault active
                 </span>
               ) : (
                 <span>Playing as Guest (Progress saved locally)</span>

@@ -48,7 +48,7 @@ const VALID_BC_PERKS = new Set<BcPerk>([
 ]);
 
 export function generateRoomCode(): string {
-  return `TF-${secureRandomCode(4)}`;
+  return `TF-${secureRandomCode(8)}`;
 }
 
 export function loadCoopRoom(): CoopRoomState | null {

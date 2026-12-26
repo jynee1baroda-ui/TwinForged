@@ -1,6 +1,6 @@
 {
   "name": "Twinforge Arena",
-  "description": "Two complete auto battler games in one arena: Crown Hex tactical grid auto chess and Banner Clash horizontal squad battler, each playable solo against AI or in 2-player local versus.",
+  "description": "Tactical auto-battler arena featuring Crown Hex, Banner Clash, Relic Blitz, and real-time 2v2 double-board co-op against AI waves with persistent cloud saves.",
   "requestFramePermissions": [],
   "majorCapabilities": []
 }

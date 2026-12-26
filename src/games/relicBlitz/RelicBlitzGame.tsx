@@ -535,7 +535,7 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
 
   return (
     <div
-      className={`max-w-[1360px] w-full mx-auto px-2.5 sm:px-4 ${
+      className={`max-w-[1720px] w-full mx-auto px-2.5 sm:px-4 ${
         phase === 'SETUP'
           ? 'py-4 space-y-4'
           : 'py-1.5 space-y-2 lg:h-[calc(100dvh-3.6rem)] lg:overflow-hidden lg:flex lg:flex-col lg:space-y-0 lg:gap-2'

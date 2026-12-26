@@ -209,6 +209,8 @@ export interface CombatSnapshot {
   castRings: { id: string; row: number; col: number; color: string; ttl: number }[];
   survivingA: number;
   survivingB: number;
+  boardCols?: number;
+  boardRows?: number;
 }
 
 export interface PlayerDamageBreakdown {

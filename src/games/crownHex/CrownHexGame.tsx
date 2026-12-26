@@ -3024,7 +3024,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
     selectedItemIdx !== null ? activeCommander.items[selectedItemIdx] ?? null : null;
 
   return (
-    <div className="max-w-[1440px] w-full mx-auto px-2.5 sm:px-4 py-1.5 space-y-1.5 lg:h-[calc(100dvh-3.6rem)] lg:overflow-hidden lg:flex lg:flex-col lg:space-y-0 lg:gap-1.5">
+    <div className="max-w-[1720px] w-full mx-auto px-2.5 sm:px-4 py-1.5 space-y-1.5 lg:h-[calc(100dvh-3.6rem)] lg:overflow-hidden lg:flex lg:flex-col lg:space-y-0 lg:gap-1.5">
       {/* Toast Notification */}
       {toast && (
         <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg bg-[#202736] border border-[#E5A93B]/60 text-xs font-medium text-[#FFF6DC] shadow-xl anim-toast-in whitespace-nowrap">
@@ -3283,7 +3283,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
       {/* Main 3-Column Arena Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 items-stretch lg:flex-1 lg:min-h-0 min-w-0">
         {/* LEFT COLUMN: Trait Synergies + Item Stash */}
-        <aside className="lg:col-span-3 lg:h-full lg:min-h-0 min-w-0 flex flex-col gap-1.5 order-2 lg:order-1">
+        <aside className="lg:col-span-2 lg:h-full lg:min-h-0 min-w-0 flex flex-col gap-1.5 order-2 lg:order-1">
           {/* Active Traits (compact 2-col grid) */}
           <div className="panel-surface rounded-xl p-2 shrink-0">
             <div className="flex items-center justify-between mb-1">
@@ -3679,7 +3679,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
         </aside>
 
         {/* CENTER COLUMN: 6x6 Tactical Board + Bench */}
-        <section className="lg:col-span-6 lg:h-full lg:min-h-0 min-w-0 flex flex-col gap-1.5 order-1 lg:order-2">
+        <section className="lg:col-span-8 lg:h-full lg:min-h-0 min-w-0 flex flex-col gap-1.5 order-1 lg:order-2">
           {preferences.showBoardGuides && (() => {
             const hasBenchUnits = activeCommander.units.some((u) => !u.boardPos);
             const hasOpenSlot = boardUnits.length < maxTeamSize;
@@ -4555,7 +4555,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
         </section>
 
         {/* RIGHT COLUMN: Standings / Scout / Coach / Damage / Log + Inspector */}
-        <aside className="lg:col-span-3 lg:h-full lg:min-h-0 min-w-0 flex flex-col gap-1.5 order-3">
+        <aside className="lg:col-span-2 lg:h-full lg:min-h-0 min-w-0 flex flex-col gap-1.5 order-3">
           <div className="panel-surface rounded-xl p-2 lg:flex-1 lg:min-h-0 min-w-0 flex flex-col gap-1.5">
             <div
               className={`grid gap-0.5 p-1 bg-[#141820] rounded-lg shrink-0 ${

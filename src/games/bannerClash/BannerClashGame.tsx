@@ -1400,7 +1400,7 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
   const selectedUnitOnTeam = selectedTeamSlot !== null ? activePlayer.team[selectedTeamSlot] : null;
 
   return (
-    <div className="max-w-[1360px] w-full mx-auto px-2.5 sm:px-4 py-1.5 space-y-1.5 lg:h-[calc(100dvh-3.6rem)] lg:overflow-hidden lg:flex lg:flex-col lg:space-y-0 lg:gap-1.5">
+    <div className="max-w-[1720px] w-full mx-auto px-2.5 sm:px-4 py-1.5 space-y-1.5 lg:h-[calc(100dvh-3.6rem)] lg:overflow-hidden lg:flex lg:flex-col lg:space-y-0 lg:gap-1.5">
       {toast && (
         <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg bg-[#202736] border border-[#E5A93B]/60 text-xs font-medium text-[#FFF6DC] shadow-xl anim-toast-in whitespace-nowrap">
           {toast}

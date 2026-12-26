@@ -81,7 +81,7 @@ service cloud.firestore {
       return data.keys().hasAll(['ownerId', 'email', 'provider', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['ownerId', 'email', 'provider', 'createdAt', 'updatedAt'])
         && data.ownerId is string && data.ownerId == userId
-        && data.email is string && data.email.size() <= 128
+        && data.email is string && data.email == ''
         && data.provider is string && data.provider.size() >= 1 && data.provider.size() <= 40
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -184,7 +184,7 @@ service cloud.firestore {
             'questProgress', 'stats', 'preferences', 'schemaVersion', 'saveVersion',
             'updatedAt'
           ]);
-        allow delete: if false;
+        allow delete: if isValidId(userId) && isValidId(docId) && docId == 'main' && isOwner(userId);
       }
 
       // Strictly owner-only private PII document
@@ -202,7 +202,7 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'provider', 'updatedAt']);
-        allow delete: if false;
+        allow delete: if isValidId(userId) && isValidId(docId) && docId == 'account' && isOwner(userId);
       }
 
       // Independent unlimited cloud save slots, per-game autosaves, and archives
@@ -251,6 +251,164 @@ service cloud.firestore {
           && incoming().createdAt == request.time;
         allow update: if false;
         allow delete: if isValidId(userId) && isValidId(matchId) && isOwner(userId);
+      }
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidRoomCode(code) {
+      return code is string
+        && (code.size() == 7 || code.size() == 11)
+        && code.matches('^TF-([A-Z0-9]{4}|[A-Z0-9]{8})$');
+    }
+
+    function isValidCoopRoom(data, roomCode) {
+      return data.keys().hasAll([
+          'roomCode', 'hostId', 'hostName', 'guestId', 'guestName',
+          'isAiPartner', 'phase', 'round', 'endless', 'teamHp', 'maxTeamHp',
+          'streak', 'wins', 'losses', 'combatSeed', 'aiNames',
+          'aiWaveLeft', 'aiWaveRight', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'roomCode', 'hostId', 'hostName', 'guestId', 'guestName',
+          'isAiPartner', 'phase', 'round', 'endless', 'teamHp', 'maxTeamHp',
+          'streak', 'wins', 'losses', 'combatSeed', 'aiNames',
+          'aiWaveLeft', 'aiWaveRight', 'createdAt', 'updatedAt'
+        ])
+        && data.roomCode is string && data.roomCode == roomCode
+        && isValidId(data.hostId)
+        && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 24
+        && data.guestId is string && data.guestId.size() <= 128
+        && data.guestName is string && data.guestName.size() <= 24
+        && data.isAiPartner is bool
+        && (data.phase == 'lobby' || data.phase == 'prep' || data.phase == 'combat'
+          || data.phase == 'result' || data.phase == 'victory' || data.phase == 'gameover')
+        && data.round is number && data.round >= 1 && data.round <= 200
+        && data.endless is bool
+        && data.teamHp is number && data.teamHp >= 0 && data.teamHp <= 1000
+        && data.maxTeamHp is number && data.maxTeamHp >= 1 && data.maxTeamHp <= 1000
+        && data.streak is number && data.streak >= -100 && data.streak <= 100
+        && data.wins is number && data.wins >= 0 && data.wins <= 200
+        && data.losses is number && data.losses >= 0 && data.losses <= 200
+        && data.combatSeed is number && data.combatSeed >= 0
+        && data.aiNames is list && data.aiNames.size() <= 2
+        && (data.aiNames.size() == 0 || data.aiNames[0] is string)
+        && data.aiWaveLeft is list && data.aiWaveLeft.size() <= 16
+        && (data.aiWaveLeft.size() == 0 || data.aiWaveLeft[0] is map)
+        && data.aiWaveRight is list && data.aiWaveRight.size() <= 16
+        && (data.aiWaveRight.size() == 0 || data.aiWaveRight[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCoopPlayerSave(data, roomCode, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'roomCode', 'slot', 'displayName', 'gold', 'level',
+          'xp', 'hpUpgrades', 'units', 'bagItems', 'augments',
+          'boonPickedRounds', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'roomCode', 'slot', 'displayName', 'gold', 'level',
+          'xp', 'hpUpgrades', 'units', 'bagItems', 'augments',
+          'boonPickedRounds', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.roomCode is string && data.roomCode == roomCode
+        && (data.slot == 'host' || data.slot == 'guest')
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 24
+        && data.gold is number && data.gold >= 0 && data.gold <= 9999
+        && data.level is number && data.level >= 1 && data.level <= 18
+        && data.xp is number && data.xp >= 0 && data.xp <= 999
+        && data.hpUpgrades is number && data.hpUpgrades >= 0 && data.hpUpgrades <= 20
+        && data.units is list && data.units.size() <= 32
+        && (data.units.size() == 0 || data.units[0] is map)
+        && data.bagItems is list && data.bagItems.size() <= 16
+        && (data.bagItems.size() == 0 || data.bagItems[0] is string)
+        && data.augments is list && data.augments.size() <= 16
+        && (data.augments.size() == 0 || data.augments[0] is string)
+        && data.boonPickedRounds is list && data.boonPickedRounds.size() <= 16
+        && (data.boonPickedRounds.size() == 0 || data.boonPickedRounds[0] is number)
+        && data.updatedAt is timestamp;
+    }
+
+    // Persistent live 2v2 co-op rooms keyed by TF-XXXXXXXX room code (legacy TF-XXXX accepted)
+    match /coopRooms/{roomCode} {
+      // Any verified signed-in user may look up a specific room by code to join it
+      allow get: if isValidRoomCode(roomCode) && isVerifiedUser();
+      // List queries are strictly restricted to rooms the user hosts or joined
+      allow list: if isVerifiedUser()
+        && (resource.data.hostId == request.auth.uid || resource.data.guestId == request.auth.uid);
+      allow create: if isValidRoomCode(roomCode)
+        && isVerifiedUser()
+        && isValidCoopRoom(incoming(), roomCode)
+        && incoming().hostId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidRoomCode(roomCode)
+        && isVerifiedUser()
+        && isValidCoopRoom(incoming(), roomCode)
+        && incoming().roomCode == existing().roomCode
+        && incoming().hostId == existing().hostId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Host or seated guest saves room progress snapshot
+          (
+            (existing().hostId == request.auth.uid || existing().guestId == request.auth.uid)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'hostName', 'guestId', 'guestName', 'isAiPartner', 'phase',
+              'round', 'endless', 'teamHp', 'maxTeamHp', 'streak', 'wins',
+              'losses', 'combatSeed', 'aiNames', 'aiWaveLeft', 'aiWaveRight',
+              'updatedAt'
+            ])
+          )
+          // Action: Verified friend claims open guest seat
+          || (
+            existing().guestId == ''
+            && incoming().guestId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'guestId', 'guestName', 'isAiPartner', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidRoomCode(roomCode)
+        && isVerifiedUser()
+        && existing().hostId == request.auth.uid;
+
+      // Master-gated per-player persistent roster, bench, items, gold, and boons
+      match /players/{userId} {
+        allow get: if isValidRoomCode(roomCode) && isValidId(userId) && isVerifiedUser()
+          && (
+            request.auth.uid == userId
+            || get(/databases/$(database)/documents/coopRooms/$(roomCode)).data.hostId == request.auth.uid
+            || get(/databases/$(database)/documents/coopRooms/$(roomCode)).data.guestId == request.auth.uid
+          );
+        allow list: if isValidRoomCode(roomCode) && isVerifiedUser()
+          && (
+            get(/databases/$(database)/documents/coopRooms/$(roomCode)).data.hostId == request.auth.uid
+            || get(/databases/$(database)/documents/coopRooms/$(roomCode)).data.guestId == request.auth.uid
+          );
+        allow create: if isValidRoomCode(roomCode) && isValidId(userId) && isOwner(userId)
+          && isValidCoopPlayerSave(incoming(), roomCode, userId)
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/coopRooms/$(roomCode))
+          && (
+            get(/databases/$(database)/documents/coopRooms/$(roomCode)).data.hostId == request.auth.uid
+            || get(/databases/$(database)/documents/coopRooms/$(roomCode)).data.guestId == request.auth.uid
+          );
+        allow update: if isValidRoomCode(roomCode) && isValidId(userId) && isOwner(userId)
+          && isValidCoopPlayerSave(incoming(), roomCode, userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().roomCode == existing().roomCode
+          && incoming().slot == existing().slot
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'gold', 'level', 'xp', 'hpUpgrades', 'units',
+            'bagItems', 'augments', 'boonPickedRounds', 'updatedAt'
+          ]);
+        allow delete: if isValidRoomCode(roomCode) && isValidId(userId) && isOwner(userId);
       }
     }
   }

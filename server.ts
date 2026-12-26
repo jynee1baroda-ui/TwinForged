@@ -5,6 +5,7 @@ import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { attachCoopWebSocketServer } from './server/coopWs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -36,7 +37,7 @@ const ROOM_TTL_MS = 6 * 60 * 60 * 1000;
 const MAX_ROOMS = 500;
 const MAX_RATE_BUCKETS = 2000;
 const ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const ROOM_CODE_RE = /^TF-[A-Z0-9]{4}$/;
+const ROOM_CODE_RE = /^TF-([A-Z0-9]{4}|[A-Z0-9]{8})$/;
 const SQUAD_CODE_RE = /^(CH1|BC1):[A-Za-z0-9+/=]{8,4096}$/;
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const BLOCKED_TERMS = ['script', 'javascript', 'onerror', 'onload', 'alert(', 'eval(', 'fuck', 'shit', 'bitch', 'asshole'];
@@ -95,13 +96,13 @@ function createRateLimiter(bucketName: string, maxRequests: number, windowMs: nu
 function makeRoomCode(): string {
   for (let attempt = 0; attempt < 30; attempt++) {
     let suffix = '';
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 8; i++) {
       suffix += ROOM_CHARS[crypto.randomInt(0, ROOM_CHARS.length)];
     }
     const candidate = `TF-${suffix}`;
     if (!rooms.has(candidate)) return candidate;
   }
-  const fallbackHex = crypto.randomBytes(2).toString('hex').toUpperCase();
+  const fallbackHex = crypto.randomBytes(4).toString('hex').toUpperCase();
   return `TF-${fallbackHex}`;
 }
 
@@ -174,8 +175,9 @@ async function startServer() {
           "script-src 'self'",
           "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
           "font-src 'self' https://fonts.gstatic.com data:",
-          "img-src 'self' data: blob:",
-          "connect-src 'self'",
+          "img-src 'self' data: blob: https://*.google.com https://*.googleusercontent.com https://*.gstatic.com",
+          "connect-src 'self' ws: wss: https://*.googleapis.com https://*.firebaseio.com https://*.cloudfunctions.net",
+          "frame-src 'self' https://*.firebaseapp.com https://*.google.com",
           "object-src 'none'",
           "base-uri 'self'",
           "form-action 'self'",
@@ -345,16 +347,62 @@ async function startServer() {
       return;
     }
     const room = rooms.get(code);
-    if (!room || !room.squadCode) {
-      res.status(404).json({ error: 'No squad posted in this room yet.' });
+    if (!room) {
+      res.status(404).json({ error: 'Room not found or expired.' });
+      return;
+    }
+    const role = typeof req.query.role === 'string' ? req.query.role : '';
+    const pickGuest =
+      role === 'host'
+        ? Boolean(room.guestSquadCode)
+        : role === 'guest'
+        ? false
+        : !room.squadCode && Boolean(room.guestSquadCode);
+    const chosenCode = pickGuest ? room.guestSquadCode : room.squadCode;
+    const chosenAuthor = pickGuest ? room.guestSquadAuthor : room.squadAuthor;
+    if (!chosenCode) {
+      res.status(404).json({
+        error:
+          role === 'host'
+            ? 'Your friend has not posted a squad yet.'
+            : role === 'guest'
+            ? 'The host has not posted a squad yet.'
+            : 'No squad posted in this room yet.',
+      });
       return;
     }
     res.json({
       code: room.code,
       game: room.game,
-      author: room.squadAuthor,
-      squadCode: room.squadCode,
+      author: chosenAuthor,
+      squadCode: chosenCode,
     });
+  });
+
+  app.post('/api/validate-forge', squadPostLimiter, (req: Request, res: Response) => {
+    const relicMode = Boolean(req.body.relicMode);
+    const materials = req.body.materials;
+    if (!isPlainObject(materials)) {
+      res.status(400).json({ ok: false, error: 'Invalid materials payload.' });
+      return;
+    }
+    const reqBlade = Number(materials.blade ?? 0);
+    const reqRod = Number(materials.rod ?? 0);
+    const reqMail = Number(materials.mail ?? 0);
+    const reqEssence = Number(materials.essence ?? 0);
+
+    if (relicMode) {
+      if (reqBlade < 1 || reqMail < 1 || reqEssence < 1) {
+        res.status(400).json({ ok: false, error: 'Insufficient materials for Relic Forge (requires 1 Blade, 1 Mail, 1 Essence).' });
+        return;
+      }
+    } else {
+      if (reqBlade < 1 || reqRod < 1) {
+        res.status(400).json({ ok: false, error: 'Insufficient materials for Standard Forge (requires 1 Blade, 1 Rod).' });
+        return;
+      }
+    }
+    res.json({ ok: true, verifiedAt: Date.now() });
   });
 
   app.use('/api/*', (_req: Request, res: Response) => {
@@ -362,6 +410,7 @@ async function startServer() {
   });
 
   const httpServer = http.createServer(app);
+  attachCoopWebSocketServer(httpServer);
 
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');

@@ -24,7 +24,10 @@ function buildCombatUnit(
   team: 'a' | 'b',
   mirrorEnemy: boolean,
   traitCounts: ReturnType<typeof getActiveTraitCounts>,
-  augments: string[]
+  augments: string[],
+  boardRows: number,
+  boardCols: number,
+  rng: () => number
 ): CombatUnit {
   const def = CHAMP_BY_ID[unit.defId];
   const stats = computeAuthoritativeUnitStats(
@@ -36,10 +39,10 @@ function buildCombatUnit(
     unit.itemStars
   );
 
-  const rawRow = unit.boardPos?.row ?? (team === 'a' ? 4 : 1);
-  const rawCol = unit.boardPos?.col ?? 2;
-  const row = mirrorEnemy ? BOARD_SIZE - 1 - rawRow : rawRow;
-  const col = mirrorEnemy ? BOARD_SIZE - 1 - rawCol : rawCol;
+  const rawRow = unit.boardPos?.row ?? (team === 'a' ? boardRows - 2 : 1);
+  const rawCol = unit.boardPos?.col ?? Math.min(boardCols - 1, 2);
+  const row = mirrorEnemy ? boardRows - 1 - rawRow : rawRow;
+  const col = mirrorEnemy ? boardCols - 1 - rawCol : rawCol;
 
   return {
     uid: `${team}_${unit.uid}`,
@@ -66,7 +69,7 @@ function buildCombatUnit(
     traits: def.traits,
     items: [...unit.items],
     itemStars: unit.itemStars ? [...unit.itemStars] : undefined,
-    attackCooldown: 0.3 + Math.random() * 0.18,
+    attackCooldown: 0.3 + rng() * 0.18,
     moveCooldown: 0.18,
     stunTimer: 0,
     hasteTimer: 0,
@@ -88,21 +91,32 @@ function buildCombatUnit(
   };
 }
 
+export interface CombatInitOptions {
+  boardCols?: number;
+  boardRows?: number;
+  rng?: () => number;
+}
+
 export function initCombat(
   teamAUnits: OwnedUnit[],
   teamBUnits: OwnedUnit[],
   augmentsA: string[],
   augmentsB: string[],
-  mirrorTeamB: boolean
+  mirrorTeamB: boolean,
+  options?: CombatInitOptions
 ): CombatSnapshot {
+  const boardCols = options?.boardCols ?? BOARD_SIZE;
+  const boardRows = options?.boardRows ?? BOARD_SIZE;
+  const rng = options?.rng ?? Math.random;
+
   const onBoardA = teamAUnits.filter((u) => u.boardPos !== null);
   const onBoardB = teamBUnits.filter((u) => u.boardPos !== null);
 
   const traitsA = getActiveTraitCounts(onBoardA);
   const traitsB = getActiveTraitCounts(onBoardB);
 
-  const unitsA = onBoardA.map((u) => buildCombatUnit(u, 'a', false, traitsA, augmentsA));
-  const unitsB = onBoardB.map((u) => buildCombatUnit(u, 'b', mirrorTeamB, traitsB, augmentsB));
+  const unitsA = onBoardA.map((u) => buildCombatUnit(u, 'a', false, traitsA, augmentsA, boardRows, boardCols, rng));
+  const unitsB = onBoardB.map((u) => buildCombatUnit(u, 'b', mirrorTeamB, traitsB, augmentsB, boardRows, boardCols, rng));
 
   const occupied = new Set<string>();
   const all = [...unitsA, ...unitsB];
@@ -116,12 +130,16 @@ export function initCombat(
   for (const u of all) {
     const tc = u.team === 'a' ? traitsA : traitsB;
     if (u.traits.includes('shadow') && getTraitTierIndex('shadow', tc.shadow) >= 0) {
-      const targetRow = u.team === 'a' ? 0 : BOARD_SIZE - 1;
-      for (let rOff = 0; rOff < BOARD_SIZE; rOff++) {
+      const targetRow = u.team === 'a' ? 0 : boardRows - 1;
+      for (let rOff = 0; rOff < boardRows; rOff++) {
         const tryRow = u.team === 'a' ? targetRow + rOff : targetRow - rOff;
         let placed = false;
-        for (const tryCol of [u.col, u.col - 1, u.col + 1, 0, 5, 1, 4, 2, 3]) {
-          if (tryCol < 0 || tryCol >= BOARD_SIZE) continue;
+        const colCandidates: number[] = [u.col, u.col - 1, u.col + 1];
+        for (let c = 0; c < boardCols; c++) {
+          if (!colCandidates.includes(c)) colCandidates.push(c);
+        }
+        for (const tryCol of colCandidates) {
+          if (tryCol < 0 || tryCol >= boardCols) continue;
           const key = `${tryRow},${tryCol}`;
           if (!occupied.has(key)) {
             occupied.delete(`${u.row},${u.col}`);
@@ -150,6 +168,8 @@ export function initCombat(
     castRings: [],
     survivingA: unitsA.length,
     survivingB: unitsB.length,
+    boardCols,
+    boardRows,
   };
 }
 
@@ -699,10 +719,13 @@ export function stepCombat(
   prev: CombatSnapshot,
   dt: number,
   traitsA: ReturnType<typeof getActiveTraitCounts>,
-  traitsB: ReturnType<typeof getActiveTraitCounts>
+  traitsB: ReturnType<typeof getActiveTraitCounts>,
+  rng: () => number = Math.random
 ): { snapshot: CombatSnapshot; soundEvents: ('hit' | 'crit' | 'cast' | 'heal' | 'faint')[] } {
   const soundEvents: ('hit' | 'crit' | 'cast' | 'heal' | 'faint')[] = [];
   if (prev.winner) return { snapshot: prev, soundEvents };
+  const boardCols = prev.boardCols ?? BOARD_SIZE;
+  const boardRows = prev.boardRows ?? BOARD_SIZE;
 
   const snap: CombatSnapshot = {
     ...prev,
@@ -782,7 +805,7 @@ export function stepCombat(
       ];
       let kited = false;
       for (const [nr, nc] of stepBackDirs) {
-        if (nr < 0 || nr >= BOARD_SIZE || nc < 0 || nc >= BOARD_SIZE) continue;
+        if (nr < 0 || nr >= boardRows || nc < 0 || nc >= boardCols) continue;
         const key = `${nr},${nc}`;
         const newDist = Math.abs(nr - target.row) + Math.abs(nc - target.col);
         if (!occupied.has(key) && newDist > d && newDist <= u.range) {
@@ -833,7 +856,7 @@ export function stepCombat(
             });
           }
 
-          if (effectiveDodge > 0 && Math.random() < effectiveDodge) {
+          if (effectiveDodge > 0 && rng() < effectiveDodge) {
             target.evades += 1;
             snap.floats.push({
               id: nextId(),
@@ -845,7 +868,7 @@ export function stepCombat(
             });
             snap.log.push(`${target.name} evaded ${u.name}'s strike!`);
           } else {
-            const isCrit = Math.random() < u.critChance;
+            const isCrit = rng() < u.critChance;
             const dmg = Math.round(u.ad * (isCrit ? 1.65 : 1));
             const wasAlive = target.alive;
             dealDamage(u, target, dmg, 'physical', isCrit, snap);
@@ -884,7 +907,7 @@ export function stepCombat(
         candidates.push(...altMoves);
 
         for (const [nr, nc] of candidates) {
-          if (nr < 0 || nr >= BOARD_SIZE || nc < 0 || nc >= BOARD_SIZE) continue;
+          if (nr < 0 || nr >= boardRows || nc < 0 || nc >= boardCols) continue;
           const key = `${nr},${nc}`;
           if (!occupied.has(key)) {
             occupied.delete(`${u.row},${u.col}`);

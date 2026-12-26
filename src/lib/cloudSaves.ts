@@ -197,13 +197,13 @@ export async function syncOrBootstrapCloudProfile(
     const profileRef = doc(db, 'users', user.uid, 'profile', 'main');
     const snap = await getDoc(profileRef);
 
-    // Ensure private account record exists (isolated PII)
+    // Ensure minimal account marker exists without storing email/PII
     const privateRef = doc(db, 'users', user.uid, 'private', 'account');
     const privSnap = await getDoc(privateRef);
     if (!privSnap.exists()) {
       await setDoc(privateRef, {
         ownerId: user.uid,
-        email: (user.email ?? '').slice(0, 128),
+        email: '',
         provider: (user.providerData?.[0]?.providerId ?? 'google.com').slice(0, 40),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),

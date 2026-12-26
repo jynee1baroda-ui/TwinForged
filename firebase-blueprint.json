@@ -155,6 +155,90 @@
         "squadSummary",
         "createdAt"
       ]
+    },
+    "CoopRoomDoc": {
+      "title": "CoopRoomDoc",
+      "description": "Persistent live 2v2 double-board co-op room snapshot so unfinished matches survive server restarts.",
+      "type": "object",
+      "properties": {
+        "roomCode": { "type": "string", "minLength": 7, "maxLength": 11, "pattern": "^TF-([A-Z0-9]{4}|[A-Z0-9]{8})$" },
+        "hostId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hostName": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "guestId": { "type": "string", "maxLength": 128 },
+        "guestName": { "type": "string", "maxLength": 24 },
+        "isAiPartner": { "type": "boolean" },
+        "phase": { "type": "string", "enum": ["lobby", "prep", "combat", "result", "victory", "gameover"] },
+        "round": { "type": "number" },
+        "endless": { "type": "boolean" },
+        "teamHp": { "type": "number" },
+        "maxTeamHp": { "type": "number" },
+        "streak": { "type": "number" },
+        "wins": { "type": "number" },
+        "losses": { "type": "number" },
+        "combatSeed": { "type": "number" },
+        "aiNames": { "type": "array" },
+        "aiWaveLeft": { "type": "array" },
+        "aiWaveRight": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "roomCode",
+        "hostId",
+        "hostName",
+        "guestId",
+        "guestName",
+        "isAiPartner",
+        "phase",
+        "round",
+        "endless",
+        "teamHp",
+        "maxTeamHp",
+        "streak",
+        "wins",
+        "losses",
+        "combatSeed",
+        "aiNames",
+        "aiWaveLeft",
+        "aiWaveRight",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CoopPlayerSaveDoc": {
+      "title": "CoopPlayerSaveDoc",
+      "description": "Per-player persistent roster, bench, items, gold, level, and boons for an active 2v2 co-op room.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomCode": { "type": "string", "minLength": 7, "maxLength": 11, "pattern": "^TF-([A-Z0-9]{4}|[A-Z0-9]{8})$" },
+        "slot": { "type": "string", "enum": ["host", "guest"] },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "gold": { "type": "number" },
+        "level": { "type": "number" },
+        "xp": { "type": "number" },
+        "hpUpgrades": { "type": "number" },
+        "units": { "type": "array" },
+        "bagItems": { "type": "array" },
+        "augments": { "type": "array" },
+        "boonPickedRounds": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "roomCode",
+        "slot",
+        "displayName",
+        "gold",
+        "level",
+        "xp",
+        "hpUpgrades",
+        "units",
+        "bagItems",
+        "augments",
+        "boonPickedRounds",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -164,7 +248,7 @@
     },
     "/users/{userId}/private/{docId}": {
       "schema": { "$ref": "#/entities/PrivateAccount" },
-      "description": "Owner-only PII document storing account email and sign-in provider."
+      "description": "Minimal owner-only account marker (no email stored by game)."
     },
     "/users/{userId}/saves/{slotId}": {
       "schema": { "$ref": "#/entities/CloudSaveSlot" },
@@ -177,6 +261,14 @@
     "/users/{userId}/matches/{matchId}": {
       "schema": { "$ref": "#/entities/MatchRecordDoc" },
       "description": "Historical completed match records per player."
+    },
+    "/coopRooms/{roomCode}": {
+      "schema": { "$ref": "#/entities/CoopRoomDoc" },
+      "description": "Persistent live 2v2 co-op room state keyed by TF-XXXXXXXX room code (legacy TF-XXXX accepted)."
+    },
+    "/coopRooms/{roomCode}/players/{userId}": {
+      "schema": { "$ref": "#/entities/CoopPlayerSaveDoc" },
+      "description": "Owner-protected per-player units, bench, items, gold, level, and boons inside a co-op room."
     }
   }
 }

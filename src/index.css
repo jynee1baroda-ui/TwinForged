@@ -222,19 +222,19 @@ html[data-simplified-ui="true"] .panel-surface {
 @layer base {
   body {
     font-family: var(--font-sans);
-    background-color: var(--color-arena-bg);
+    background-color: #0B0E14;
     background-image:
-      radial-gradient(ellipse 80% 48% at 50% -10%, rgba(231, 176, 75, 0.12), transparent 64%),
-      radial-gradient(ellipse 55% 45% at 8% 100%, rgba(54, 211, 153, 0.06), transparent 60%),
-      radial-gradient(ellipse 55% 45% at 92% 95%, rgba(242, 100, 93, 0.06), transparent 60%);
+      radial-gradient(ellipse 85% 52% at 50% -12%, rgba(231, 176, 75, 0.16), transparent 62%),
+      radial-gradient(ellipse 52% 42% at 6% 100%, rgba(54, 211, 153, 0.08), transparent 60%),
+      radial-gradient(ellipse 52% 42% at 94% 96%, rgba(91, 164, 245, 0.08), transparent 60%);
     background-attachment: fixed;
     color: var(--color-arena-text);
-    letter-spacing: 0.005em;
+    letter-spacing: 0.008em;
   }
 
   h1, h2, h3, .font-display {
     font-family: var(--font-display);
-    letter-spacing: 0.015em;
+    letter-spacing: 0.02em;
   }
 
   .tabular-nums {
@@ -244,85 +244,111 @@ html[data-simplified-ui="true"] .panel-surface {
 
 .retro-glass-overlay {
   background-image:
-    radial-gradient(ellipse 95% 95% at 50% 45%, transparent 56%, rgba(8, 10, 14, 0.62) 100%);
+    radial-gradient(ellipse 92% 92% at 50% 42%, transparent 48%, rgba(6, 8, 13, 0.72) 100%);
 }
 
-/* Clean, high-legibility Guildhall Slate & Burnished Brass surfaces */
+/* Tactile Guildhall Slate & Burnished Brass surfaces */
 .panel-surface {
   background: linear-gradient(
     180deg,
-    rgba(27, 33, 44, var(--ui-opacity, 0.94)) 0%,
-    rgba(19, 24, 32, var(--ui-opacity, 0.97)) 100%
+    rgba(24, 30, 41, var(--ui-opacity, 0.92)) 0%,
+    rgba(15, 19, 27, var(--ui-opacity, 0.96)) 100%
   );
-  border: 1px solid rgba(226, 198, 142, 0.16);
+  border: 1px solid rgba(231, 176, 75, 0.18);
   box-shadow:
-    inset 0 1px 0 rgba(255, 246, 224, 0.07),
-    0 12px 28px rgba(0, 0, 0, 0.38);
+    inset 0 1px 0 rgba(255, 244, 214, 0.09),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.45),
+    0 14px 34px rgba(0, 0, 0, 0.46);
+  backdrop-filter: blur(10px);
 }
 
 .card-surface {
   background: linear-gradient(
-    165deg,
-    rgba(32, 39, 52, var(--ui-opacity, 0.95)) 0%,
-    rgba(20, 25, 34, var(--ui-opacity, 0.98)) 100%
+    170deg,
+    rgba(27, 33, 46, var(--ui-opacity, 0.94)) 0%,
+    rgba(15, 19, 27, var(--ui-opacity, 0.98)) 100%
   );
-  border: 1px solid rgba(226, 198, 142, 0.18);
+  border: 1px solid rgba(231, 176, 75, 0.2);
   box-shadow:
-    inset 0 1px 0 rgba(255, 248, 232, 0.08),
-    0 8px 20px rgba(0, 0, 0, 0.34);
+    inset 0 1px 0 rgba(255, 246, 224, 0.1),
+    0 12px 28px rgba(0, 0, 0, 0.42);
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), border-color 200ms ease, box-shadow 200ms ease;
 }
 
 .card-surface:hover {
-  border-color: var(--color-accent-main);
+  border-color: rgba(244, 200, 106, 0.65);
   box-shadow:
-    inset 0 1px 0 rgba(255, 240, 195, 0.16),
+    inset 0 1px 0 rgba(255, 240, 195, 0.2),
     0 0 0 1px rgba(231, 176, 75, 0.22),
-    0 12px 26px rgba(0, 0, 0, 0.44);
+    0 18px 36px rgba(0, 0, 0, 0.54);
 }
 
 .card-gilded {
-  background: linear-gradient(160deg, rgba(58, 45, 24, 0.96) 0%, rgba(27, 23, 24, 0.98) 100%);
+  background: linear-gradient(160deg, rgba(56, 42, 22, 0.96) 0%, rgba(22, 20, 22, 0.98) 100%);
   border: 1px solid var(--color-accent-main);
   box-shadow:
-    inset 0 1px 0 rgba(255, 236, 175, 0.26),
-    0 0 16px rgba(231, 176, 75, 0.2),
-    0 12px 26px rgba(0, 0, 0, 0.44);
+    inset 0 1px 0 rgba(255, 236, 175, 0.28),
+    0 0 22px rgba(231, 176, 75, 0.22),
+    0 14px 30px rgba(0, 0, 0, 0.48);
 }
 
 .overlay-scrim {
   background:
-    radial-gradient(ellipse 68% 58% at 50% 45%, rgba(231, 176, 75, 0.09), transparent 72%),
-    rgba(9, 12, 17, 0.85);
-  backdrop-filter: blur(8px);
+    radial-gradient(ellipse 68% 58% at 50% 45%, rgba(231, 176, 75, 0.11), transparent 72%),
+    rgba(7, 9, 14, 0.86);
+  backdrop-filter: blur(10px);
 }
 
 .modal-frame {
   background: linear-gradient(
     180deg,
-    rgba(30, 36, 48, var(--ui-opacity, 0.98)) 0%,
-    rgba(19, 23, 31, var(--ui-opacity, 0.99)) 100%
+    rgba(27, 33, 45, var(--ui-opacity, 0.97)) 0%,
+    rgba(15, 19, 27, var(--ui-opacity, 0.99)) 100%
   );
-  border: 1px solid rgba(231, 176, 75, 0.42);
+  border: 1px solid rgba(231, 176, 75, 0.46);
   box-shadow:
-    inset 0 1px 0 rgba(255, 242, 204, 0.16),
-    0 24px 64px rgba(0, 0, 0, 0.72),
-    0 0 36px rgba(231, 176, 75, 0.1);
+    inset 0 1px 0 rgba(255, 242, 204, 0.18),
+    0 28px 72px rgba(0, 0, 0, 0.78),
+    0 0 42px rgba(231, 176, 75, 0.12);
 }
 
 .retro-cta {
-  background: linear-gradient(180deg, #F4C86A 0%, #DF9A2B 100%);
-  color: #14171D;
-  border: 1px solid rgba(255, 242, 204, 0.48);
+  background: linear-gradient(180deg, #F6CF77 0%, #DA9424 100%);
+  color: #15120B;
+  border: 1px solid rgba(255, 245, 214, 0.56);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.42),
-    0 6px 18px rgba(231, 176, 75, 0.28);
+    inset 0 1px 0 rgba(255, 255, 255, 0.48),
+    0 8px 22px rgba(231, 176, 75, 0.3);
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), filter 160ms ease, box-shadow 160ms ease;
 }
 
 .retro-cta:hover {
-  background: linear-gradient(180deg, #F8D586 0%, #EAA738 100%);
+  background: linear-gradient(180deg, #FAE09B 0%, #EBA634 100%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.55),
-    0 8px 22px rgba(231, 176, 75, 0.4);
+    inset 0 1px 0 rgba(255, 255, 255, 0.62),
+    0 10px 26px rgba(231, 176, 75, 0.42);
+}
+
+.retro-cta:active {
+  transform: translateY(1px);
+}
+
+.board-tile-inlaid {
+  box-shadow: inset 0 1px 0 rgba(255, 246, 224, 0.06), inset 0 -2px 4px rgba(0, 0, 0, 0.35);
+}
+
+.coop-dual-glow {
+  background: linear-gradient(
+    90deg,
+    rgba(231, 176, 75, 0.14) 0%,
+    rgba(19, 25, 38, 0.94) 48%,
+    rgba(19, 25, 38, 0.94) 52%,
+    rgba(91, 164, 245, 0.14) 100%
+  );
+  border: 1px solid rgba(231, 176, 75, 0.36);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 246, 224, 0.1),
+    0 12px 30px rgba(0, 0, 0, 0.44);
 }
 
 @keyframes float-up {

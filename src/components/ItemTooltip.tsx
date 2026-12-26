@@ -146,7 +146,8 @@ export const ItemTooltip: React.FC<ItemTooltipProps> = ({
             }}
             onMouseLeave={scheduleClose}
             style={{ top: pos.top, left: pos.left }}
-            className="fixed z-[90] w-72 modal-frame rounded-xl p-3.5 text-left space-y-2.5 shadow-2xl"
+            className="fixed z-[90] w-72 modal-frame rounded-xl p-3.5 text-left space-y-2.5 shadow-2xl pointer-events-none"
+            onMouseDown={() => setOpen(false)}
           >
             {/* Header */}
             <div className="flex items-start gap-2.5">

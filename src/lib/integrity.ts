@@ -6,7 +6,7 @@
 
 const PROFILE_KEY = 'twinforge_profile_v1';
 const ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-export const ROOM_CODE_PATTERN = /^TF-[A-Z0-9]{4}$/;
+export const ROOM_CODE_PATTERN = /^TF-([A-Z0-9]{4}|[A-Z0-9]{8})$/;
 export const MAX_SQUAD_CODE_LENGTH = 4096;
 
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);

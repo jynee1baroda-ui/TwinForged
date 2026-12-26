@@ -1,0 +1,17 @@
+{
+  "name": "Twinforge Arena",
+  "short_name": "Twinforge",
+  "description": "Tactical auto-battler arena featuring Crown Hex, Banner Clash, Relic Blitz, and live 2v2 double-board co-op.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0c1016",
+  "theme_color": "#101318",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

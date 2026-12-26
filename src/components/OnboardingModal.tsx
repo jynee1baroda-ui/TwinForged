@@ -99,7 +99,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onClose }) => 
                 </p>
                 {user ? (
                   <div className="text-xs font-semibold text-[#36D399]">
-                    ✓ Connected as {user.displayName || user.email}
+                    ✓ Private cloud vault active ({user.displayName || 'Player'})
                   </div>
                 ) : (
                   <button

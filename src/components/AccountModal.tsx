@@ -6,6 +6,7 @@ import {
   Download,
   Eye,
   History,
+  Lock,
   LogOut,
   RefreshCw,
   ShieldCheck,
@@ -14,12 +15,13 @@ import {
 } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import { AccessibilityPanel } from './AccessibilityPanel';
+import { PrivacyPanel } from './PrivacyPanel';
 import { CloudBackupEntry } from '../lib/cloudSaves';
 import { SaveSlotEntry, writeSaveSlotSafe } from '../lib/storage';
 import { sfx } from '../lib/audio';
 
 interface AccountModalProps {
-  initialTab?: 'account' | 'backups' | 'access';
+  initialTab?: 'account' | 'backups' | 'privacy' | 'access';
   onRestoreBackup?: (entry: SaveSlotEntry) => void;
   onClose: () => void;
 }
@@ -39,7 +41,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
     migrateLocalSaves,
     refreshCloudSaves,
   } = usePlayer();
-  const [tab, setTab] = useState<'account' | 'backups' | 'access'>(initialTab);
+  const [tab, setTab] = useState<'account' | 'backups' | 'privacy' | 'access'>(initialTab);
   const [backups, setBackups] = useState<CloudBackupEntry[]>([]);
   const [loadingBackups, setLoadingBackups] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -124,6 +126,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             [
               { id: 'account', label: 'Cloud Account', icon: Cloud },
               { id: 'backups', label: 'Recovery Backups', icon: History },
+              { id: 'privacy', label: 'Privacy & Data', icon: Lock },
               { id: 'access', label: 'Vision & Comfort', icon: Eye },
             ] as const
           ).map((t) => {
@@ -163,9 +166,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                         <div className="text-base font-bold text-[#F2EEE4] truncate">
                           {progression.displayName}
                         </div>
-                        <div className="text-xs text-[#9BA8C7] truncate">{user.email}</div>
+                        <div className="text-xs text-[#7CECC2] truncate">
+                          Verified Private Cloud Vault
+                        </div>
                         <div className="text-[11px] font-mono text-[#7D8BA8] mt-1">
-                          Player ID: {user.uid.slice(0, 12)}… · Save v{progression.saveVersion}
+                          Internal ID hidden · Save v{progression.saveVersion}
                         </div>
                       </div>
                       <button
@@ -314,6 +319,10 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 ))
               )}
             </div>
+          )}
+
+          {tab === 'privacy' && (
+            <PrivacyPanel onFlash={flash} onDeleted={onClose} />
           )}
 
           {tab === 'access' && <AccessibilityPanel />}
