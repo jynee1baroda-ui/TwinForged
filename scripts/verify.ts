@@ -475,6 +475,10 @@ for (const bt of BOARD_THEMES) {
   assert.ok(fs.existsSync(path.resolve(process.cwd(), bt.boardBgUrl.slice(1))), `Missing board art file: ${bt.boardBgUrl}`);
   assert.ok(bt.ambientKind, `BoardTheme ${bt.id} must specify ambientKind`);
 }
+for (const ps of PEDESTAL_SEALS) {
+  assert.ok(ps.sealArtUrl && ps.sealArtUrl.startsWith('/src/assets/'), `PedestalSeal ${ps.id} must specify sealArtUrl`);
+  assert.ok(fs.existsSync(path.resolve(process.cwd(), ps.sealArtUrl.slice(1))), `Missing seal art file: ${ps.sealArtUrl}`);
+}
 
 const unlockedWithBogus = normalizeUnlockedCosmetics(['royal_gilded', 'bogus_cosmetic']);
 assert.ok(unlockedWithBogus.includes('royal_gilded'));

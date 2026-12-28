@@ -49,6 +49,7 @@ export interface CosmeticDef {
   boardBgUrl?: string;
   ambientKind?: 'hearth' | 'glade' | 'ember' | 'frost' | 'gilded';
   pedestalClass?: string;
+  sealArtUrl?: string;
   stampLabel?: string;
   stampClass?: string;
 }
@@ -213,6 +214,7 @@ export const PEDESTAL_SEALS: CosmeticDef[] = [
     allyTileClass: '',
     enemyTileClass: '',
     pedestalClass: 'pedestal-seal-carved_amber',
+    sealArtUrl: '/src/assets/images/seal_carved_amber_1798437207682.jpg',
   },
   {
     id: 'emerald_ivy',
@@ -227,6 +229,7 @@ export const PEDESTAL_SEALS: CosmeticDef[] = [
     allyTileClass: '',
     enemyTileClass: '',
     pedestalClass: 'pedestal-seal-emerald_ivy',
+    sealArtUrl: '/src/assets/images/seal_emerald_ivy_1798437208843.jpg',
   },
   {
     id: 'ember_crest',
@@ -241,6 +244,7 @@ export const PEDESTAL_SEALS: CosmeticDef[] = [
     allyTileClass: '',
     enemyTileClass: '',
     pedestalClass: 'pedestal-seal-ember_crest',
+    sealArtUrl: '/src/assets/images/seal_ember_crest_1798437207491.jpg',
   },
   {
     id: 'runic_frost',
@@ -255,6 +259,7 @@ export const PEDESTAL_SEALS: CosmeticDef[] = [
     allyTileClass: '',
     enemyTileClass: '',
     pedestalClass: 'pedestal-seal-runic_frost',
+    sealArtUrl: '/src/assets/images/seal_runic_frost_1798437208873.jpg',
   },
   {
     id: 'sovereign_crown',
@@ -269,6 +274,7 @@ export const PEDESTAL_SEALS: CosmeticDef[] = [
     allyTileClass: '',
     enemyTileClass: '',
     pedestalClass: 'pedestal-seal-sovereign_crown',
+    sealArtUrl: '/src/assets/images/seal_sovereign_crown_1798437207378.jpg',
   },
 ];
 

@@ -14,7 +14,50 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const isProduction = process.env.NODE_ENV === 'production';
-const PORT = Number(process.env.PORT) || 3000;
+
+function resolveListenPort(): number {
+  // Check CLI arguments for --port or -p (e.g. npm run dev --port 3000)
+  for (let i = 0; i < process.argv.length; i++) {
+    if ((process.argv[i] === '--port' || process.argv[i] === '-p') && process.argv[i + 1]) {
+      const parsed = parseInt(process.argv[i + 1], 10);
+      if (!Number.isNaN(parsed) && parsed > 0 && parsed !== 8080) {
+        return parsed;
+      }
+    }
+  }
+
+  // Container supervisor specifies DEFAULT_APP_PORT=3000
+  if (process.env.DEFAULT_APP_PORT) {
+    const parsed = parseInt(process.env.DEFAULT_APP_PORT, 10);
+    if (!Number.isNaN(parsed) && parsed > 0 && parsed !== 8080) {
+      return parsed;
+    }
+  }
+
+  if (process.env.APP_PORT) {
+    const parsed = parseInt(process.env.APP_PORT, 10);
+    if (!Number.isNaN(parsed) && parsed > 0 && parsed !== 8080) {
+      return parsed;
+    }
+  }
+
+  // Never bind to port 8080 as it is exclusively reserved for the Nginx ingress proxy
+  if (
+    process.env.PORT &&
+    process.env.PORT !== '8080' &&
+    process.env.PORT !== process.env.NGINX_PORT
+  ) {
+    const parsed = parseInt(process.env.PORT, 10);
+    if (!Number.isNaN(parsed) && parsed > 0 && parsed !== 8080) {
+      return parsed;
+    }
+  }
+
+  // Default to required AI Studio dev server port 3000
+  return 3000;
+}
+
+const PORT = resolveListenPort();
 
 type ArenaGame = 'crown-hex' | 'banner-clash';
 
@@ -452,6 +495,38 @@ async function startServer() {
     res.json({ ok: true, verifiedAt: Date.now() });
   });
 
+  const pvpQueue: Array<{ sessionId: string; name: string; game: string; queuedAt: number }> = [];
+
+  app.post('/api/pvp/queue', createRoomLimiter, (req: Request, res: Response) => {
+    const game = cleanText(req.body.game, 'crown-hex', 20);
+    const name = cleanText(req.body.name, 'Challenger', 20);
+    const sessionId = cleanText(req.body.sessionId, crypto.randomUUID(), 64);
+
+    const now = Date.now();
+    while (pvpQueue.length > 0 && now - pvpQueue[0].queuedAt > 30_000) {
+      pvpQueue.shift();
+    }
+
+    const existingIdx = pvpQueue.findIndex((p) => p.sessionId === sessionId);
+    if (existingIdx !== -1) {
+      pvpQueue.splice(existingIdx, 1);
+    }
+
+    const partnerIdx = pvpQueue.findIndex((p) => p.game === game && p.sessionId !== sessionId);
+    if (partnerIdx !== -1) {
+      const partner = pvpQueue.splice(partnerIdx, 1)[0];
+      const roomCode = `TF-PVP-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+      res.json({ matched: true, opponentName: partner.name, roomCode });
+      return;
+    }
+
+    pvpQueue.push({ sessionId, name, game, queuedAt: now });
+    const shadowNames = ['Shadow General Vex', 'Ironclad Baron', 'Gilded Archon', 'Dusk Vanguard', 'Obsidian Warden'];
+    const oppName = shadowNames[crypto.randomInt(0, shadowNames.length)];
+    const roomCode = `TF-PVP-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+    res.json({ matched: true, opponentName: oppName, roomCode });
+  });
+
   app.use('/api/*', (_req: Request, res: Response) => {
     res.status(404).json({ error: 'API endpoint not found.' });
   });
@@ -559,9 +634,38 @@ export class ErrorOverlay extends HTMLElement {}
     res.status(500).json({ error: 'Internal server error.' });
   });
 
+  httpServer.on('error', (err: NodeJS.ErrnoException) => {
+    if (err.code === 'EADDRINUSE') {
+      console.warn(`[server] Port ${PORT} busy, retrying in 1s...`);
+      setTimeout(() => {
+        try {
+          httpServer.close();
+        } catch {
+          // ignore
+        }
+        httpServer.listen(PORT, '0.0.0.0', () => {
+          console.log(`[server] Twinforge Arena listening on http://localhost:${PORT}`);
+        });
+      }, 1000);
+    } else {
+      console.error('[server] Fatal HTTP server error:', err);
+      process.exit(1);
+    }
+  });
+
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Twinforge Arena listening on http://localhost:${PORT}`);
   });
+
+  const shutdown = () => {
+    console.log('[server] Shutting down cleanly...');
+    httpServer.close(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 3000).unref();
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
 }
 
 startServer().catch((err) => {

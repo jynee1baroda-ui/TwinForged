@@ -858,6 +858,134 @@ html[data-simplified-combat="true"] .anim-frost-drift {
     0 0 40px rgba(255, 224, 130, 0.62);
 }
 
+/* Dynamic Banner Unfurl & Heraldic Flourish Keyframes */
+@keyframes heraldic-banner-unfurl {
+  0% {
+    opacity: 0;
+    transform: perspective(700px) rotateX(-80deg) scaleY(0.15);
+    filter: brightness(0.6);
+  }
+  50% {
+    opacity: 1;
+    transform: perspective(700px) rotateX(14deg) scaleY(1.06);
+    filter: brightness(1.15);
+  }
+  75% {
+    transform: perspective(700px) rotateX(-6deg) scaleY(0.98);
+    filter: brightness(1);
+  }
+  90% {
+    transform: perspective(700px) rotateX(2deg) scaleY(1.01);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(700px) rotateX(0deg) scaleY(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes heraldic-ribbon-left {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.2) rotate(25deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scaleX(1.08) rotate(-4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1) rotate(0deg);
+  }
+}
+
+@keyframes heraldic-ribbon-right {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.2) rotate(-25deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scaleX(1.08) rotate(4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1) rotate(0deg);
+  }
+}
+
+@keyframes heraldic-cloth-sway {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  33% {
+    transform: rotate(0.4deg) skewX(0.3deg);
+  }
+  66% {
+    transform: rotate(-0.4deg) skewX(-0.3deg);
+  }
+}
+
+@keyframes seal-orbit-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes seal-art-sheen {
+  0%, 100% {
+    opacity: 0.88;
+    filter: drop-shadow(0 0 6px rgba(255, 215, 120, 0.35));
+  }
+  50% {
+    opacity: 1;
+    filter: drop-shadow(0 0 14px rgba(255, 215, 120, 0.75));
+  }
+}
+
+.anim-banner-unfurl {
+  transform-origin: top center;
+  animation: heraldic-banner-unfurl 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.anim-cloth-sway {
+  animation: heraldic-cloth-sway 4.5s ease-in-out infinite 0.75s;
+}
+
+.anim-ribbon-left {
+  transform-origin: top right;
+  animation: heraldic-ribbon-left 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.15s forwards;
+}
+
+.anim-ribbon-right {
+  transform-origin: top left;
+  animation: heraldic-ribbon-right 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.15s forwards;
+}
+
+.anim-seal-spin {
+  animation: seal-orbit-slow 24s linear infinite;
+}
+
+.anim-seal-sheen {
+  animation: seal-art-sheen 3s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-banner-unfurl,
+  .anim-cloth-sway,
+  .anim-ribbon-left,
+  .anim-ribbon-right,
+  .anim-seal-spin,
+  .anim-seal-sheen {
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+}
+
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: #140E0A; }
 ::-webkit-scrollbar-thumb { background: #523822; border-radius: 4px; border: 1px solid rgba(231, 176, 75, 0.25); }

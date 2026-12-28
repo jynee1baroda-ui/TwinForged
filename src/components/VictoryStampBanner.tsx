@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   PedestalSealId,
   VictoryStampId,
@@ -8,11 +8,168 @@ import {
 
 interface VictoryStampBannerProps {
   stampId?: VictoryStampId | string | null;
-  size?: 'sm' | 'md';
+  size?: 'sm' | 'md' | 'lg';
   labelOverride?: string;
   animateKey?: string | number;
   className?: string;
+  showParticles?: boolean;
 }
+
+interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  color: string;
+  alpha: number;
+  decay: number;
+  rotation: number;
+  vRot: number;
+  shape: 'star' | 'spark' | 'disc' | 'ribbon';
+}
+
+/**
+ * High-performance celebratory particle burst canvas for victory unfurls.
+ */
+export const VictoryParticlesCanvas: React.FC<{
+  primaryColor?: string;
+  secondaryColor?: string;
+  className?: string;
+}> = ({
+  primaryColor = '#F6CF77',
+  secondaryColor = '#FF8D4D',
+  className = '',
+}) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    // Accessibility check: skip particles if reduced motion is preferred
+    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const width = (canvas.width = canvas.offsetWidth || 340);
+    const height = (canvas.height = canvas.offsetHeight || 260);
+
+    const colors = [
+      primaryColor,
+      secondaryColor,
+      '#FFF8E7',
+      '#FFD269',
+      '#FFA73B',
+      '#FFFFFF',
+    ];
+
+    const particles: Particle[] = [];
+    const count = 48;
+    const originX = width / 2;
+    const originY = height * 0.42;
+
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+      const speed = 2.2 + Math.random() * 5.5;
+      const shapeType: Particle['shape'] =
+        i % 4 === 0 ? 'star' : i % 3 === 0 ? 'ribbon' : i % 2 === 0 ? 'spark' : 'disc';
+
+      particles.push({
+        x: originX,
+        y: originY,
+        vx: Math.cos(angle) * speed * (0.8 + Math.random() * 0.5),
+        vy: Math.sin(angle) * speed - 1.2, // slight upward bias
+        size: shapeType === 'ribbon' ? 4 + Math.random() * 4 : 2.5 + Math.random() * 3.5,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        alpha: 0.95,
+        decay: 0.008 + Math.random() * 0.014,
+        rotation: Math.random() * Math.PI * 2,
+        vRot: (Math.random() - 0.5) * 0.15,
+        shape: shapeType,
+      });
+    }
+
+    let animId = 0;
+    const startTime = performance.now();
+
+    const render = (now: number) => {
+      const elapsed = now - startTime;
+      ctx.clearRect(0, 0, width, height);
+
+      let aliveCount = 0;
+      for (const p of particles) {
+        if (p.alpha <= 0.01) continue;
+        aliveCount++;
+
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.07; // gentle gravity
+        p.vx *= 0.985; // air drag
+        p.alpha -= p.decay;
+        p.rotation += p.vRot;
+
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rotation);
+        ctx.globalAlpha = Math.max(0, p.alpha);
+        ctx.fillStyle = p.color;
+
+        if (p.shape === 'star') {
+          ctx.beginPath();
+          for (let s = 0; s < 5; s++) {
+            ctx.lineTo(
+              Math.cos(((18 + s * 72) * Math.PI) / 180) * p.size,
+              -Math.sin(((18 + s * 72) * Math.PI) / 180) * p.size
+            );
+            ctx.lineTo(
+              Math.cos(((54 + s * 72) * Math.PI) / 180) * (p.size * 0.42),
+              -Math.sin(((54 + s * 72) * Math.PI) / 180) * (p.size * 0.42)
+            );
+          }
+          ctx.closePath();
+          ctx.fill();
+        } else if (p.shape === 'ribbon') {
+          ctx.fillRect(-p.size, -p.size * 0.4, p.size * 2, p.size * 0.8);
+        } else if (p.shape === 'spark') {
+          ctx.beginPath();
+          ctx.moveTo(0, -p.size * 1.4);
+          ctx.lineTo(p.size * 0.4, 0);
+          ctx.lineTo(0, p.size * 1.4);
+          ctx.lineTo(-p.size * 0.4, 0);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.arc(0, 0, p.size * 0.65, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+
+      if (aliveCount > 0 && elapsed < 3200) {
+        animId = requestAnimationFrame(render);
+      }
+    };
+
+    animId = requestAnimationFrame(render);
+
+    return () => {
+      cancelAnimationFrame(animId);
+    };
+  }, [primaryColor, secondaryColor]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      className={`pointer-events-none absolute inset-0 w-full h-full ${className}`}
+      aria-hidden="true"
+    />
+  );
+};
 
 const StampArtworkSvg: React.FC<{ stampId: string }> = ({ stampId }) => {
   switch (stampId) {
@@ -26,7 +183,6 @@ const StampArtworkSvg: React.FC<{ stampId: string }> = ({ stampId }) => {
               <stop offset="100%" stopColor="#B87318" />
             </linearGradient>
           </defs>
-          {/* Radiant sun rays */}
           {Array.from({ length: 12 }).map((_, i) => (
             <polygon
               key={i}
@@ -36,7 +192,6 @@ const StampArtworkSvg: React.FC<{ stampId: string }> = ({ stampId }) => {
             />
           ))}
           <circle cx="40" cy="40" r="21" fill="none" stroke="#FFF4D0" strokeWidth="1.8" strokeDasharray="3 2" />
-          {/* Forged Hammer & Crowned Sun Core */}
           <path d="M29 29 L51 29 L48 37 L32 37 Z" fill="url(#sunGold)" stroke="#4A2804" strokeWidth="1.2" />
           <rect x="37" y="37" width="6" height="17" rx="1.5" fill="url(#sunGold)" stroke="#4A2804" strokeWidth="1.2" />
           <circle cx="40" cy="24" r="3" fill="#FFFDF2" />
@@ -46,7 +201,6 @@ const StampArtworkSvg: React.FC<{ stampId: string }> = ({ stampId }) => {
       return (
         <svg viewBox="0 0 80 80" className="w-12 h-12 drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]" aria-hidden="true">
           <circle cx="40" cy="40" r="28" fill="none" stroke="#A7F3D0" strokeWidth="1.4" strokeDasharray="4 3" />
-          {/* Left & Right Laurel Wreath Boughs */}
           <path
             d="M36 58 C22 52 17 36 25 22 C29 28 31 35 30 43 C32 48 34 53 36 58 Z"
             fill="#A7F3D0"
@@ -57,7 +211,6 @@ const StampArtworkSvg: React.FC<{ stampId: string }> = ({ stampId }) => {
             fill="#A7F3D0"
             opacity="0.92"
           />
-          {/* Center Elderwood Spearhead Shield */}
           <path d="M40 19 L50 28 L47 47 L40 53 L33 47 L30 28 Z" fill="#E8FFF5" stroke="#0B3B2A" strokeWidth="1.6" />
           <path d="M40 24 L40 47" stroke="#1F8A62" strokeWidth="2.2" strokeLinecap="round" />
         </svg>
@@ -65,12 +218,10 @@ const StampArtworkSvg: React.FC<{ stampId: string }> = ({ stampId }) => {
     case 'crimson_banner':
       return (
         <svg viewBox="0 0 80 80" className="w-12 h-12 drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)]" aria-hidden="true">
-          {/* Crossed Broadswords */}
           <g stroke="#3F0B10" strokeWidth="1.2">
             <path d="M22 56 L55 21 L59 25 L26 60 Z" fill="#FFE6DE" />
             <path d="M58 56 L25 21 L21 25 L54 60 Z" fill="#FFD1C7" />
           </g>
-          {/* Center Warlord Shield */}
           <path d="M40 23 L52 29 L49 46 L40 54 L31 46 L28 29 Z" fill="#C9333C" stroke="#FFE5B8" strokeWidth="2" />
           <path d="M40 28 L45 38 L40 48 L35 38 Z" fill="#FFE5B8" />
         </svg>
@@ -79,7 +230,6 @@ const StampArtworkSvg: React.FC<{ stampId: string }> = ({ stampId }) => {
       return (
         <svg viewBox="0 0 80 80" className="w-12 h-12 drop-shadow-[0_2px_5px_rgba(0,0,0,0.75)]" aria-hidden="true">
           <circle cx="40" cy="40" r="30" fill="none" stroke="#FFF4C8" strokeWidth="1.6" strokeDasharray="2 3" />
-          {/* Grand Crown Silhouette */}
           <path
             d="M21 47 L18 28 L30 37 L40 22 L50 37 L62 28 L59 47 Z"
             fill="#FFF7DC"
@@ -88,7 +238,6 @@ const StampArtworkSvg: React.FC<{ stampId: string }> = ({ stampId }) => {
             strokeLinejoin="round"
           />
           <rect x="21" y="48" width="38" height="6.5" rx="2" fill="#FFE8A3" stroke="#5C3608" strokeWidth="1.4" />
-          {/* Jewels */}
           <circle cx="40" cy="19" r="2.6" fill="#FFFDF2" />
           <circle cx="31" cy="51.2" r="1.8" fill="#B8391E" />
           <circle cx="40" cy="51.2" r="2.1" fill="#34A87F" />
@@ -96,7 +245,7 @@ const StampArtworkSvg: React.FC<{ stampId: string }> = ({ stampId }) => {
         </svg>
       );
     default:
-      // wax_classic: Twinforge Guildhall Anvil & Shield Wax Impression
+      // wax_classic
       return (
         <svg viewBox="0 0 80 80" className="w-12 h-12 drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]" aria-hidden="true">
           <circle cx="40" cy="40" r="28" fill="none" stroke="#FFE1AF" strokeWidth="1.5" strokeDasharray="5 2.5" />
@@ -114,8 +263,62 @@ const StampArtworkSvg: React.FC<{ stampId: string }> = ({ stampId }) => {
 };
 
 /**
- * Handcrafted animated Wax / Sovereign Stamp emblem shown on Victory modals
- * across Crown Hex, 2v2 Co-op, Banner Clash, Relic Blitz, and the Shard Armory preview.
+ * Returns distinct heraldic cloth styling and embroidery gradients for each victory stamp theme.
+ */
+function getBannerClothTheme(stampId: string) {
+  switch (stampId) {
+    case 'sunforged_seal':
+      return {
+        bg: 'linear-gradient(180deg, #3A2308 0%, #1A0F02 85%, #0D0701 100%)',
+        border: 'rgba(246, 207, 119, 0.75)',
+        rodColor: '#F6CF77',
+        fringeColor: '#E5B142',
+        ribbonBg: '#663B0A',
+        ribbonBorder: '#F6CF77',
+      };
+    case 'emerald_laurel':
+      return {
+        bg: 'linear-gradient(180deg, #0E3524 0%, #061911 85%, #020D08 100%)',
+        border: 'rgba(82, 229, 176, 0.75)',
+        rodColor: '#A7F3D0',
+        fringeColor: '#34D399',
+        ribbonBg: '#0F4730',
+        ribbonBorder: '#52E5B0',
+      };
+    case 'crimson_banner':
+      return {
+        bg: 'linear-gradient(180deg, #4A1016 0%, #200508 85%, #100204 100%)',
+        border: 'rgba(255, 125, 115, 0.75)',
+        rodColor: '#FFA8A3',
+        fringeColor: '#E63946',
+        ribbonBg: '#5C111A',
+        ribbonBorder: '#FF7D73',
+      };
+    case 'sovereign_crest':
+      return {
+        bg: 'linear-gradient(180deg, #2D143D 0%, #150821 85%, #0A0311 100%)',
+        border: 'rgba(255, 232, 163, 0.85)',
+        rodColor: '#FFE8A3',
+        fringeColor: '#F5C758',
+        ribbonBg: '#441B5C',
+        ribbonBorder: '#FFE8A3',
+      };
+    default:
+      // wax_classic
+      return {
+        bg: 'linear-gradient(180deg, #3D120C 0%, #1C0805 85%, #0D0402 100%)',
+        border: 'rgba(232, 106, 84, 0.75)',
+        rodColor: '#F6C177',
+        fringeColor: '#E7B04B',
+        ribbonBg: '#521910',
+        ribbonBorder: '#E86A54',
+      };
+  }
+}
+
+/**
+ * Enhanced Victory Celebration banner featuring dynamic unfurling animation,
+ * gold crossbar finials, heraldic swallowtail ribbons, and physics particle burst.
  */
 export const VictoryStampBanner: React.FC<VictoryStampBannerProps> = ({
   stampId,
@@ -123,9 +326,11 @@ export const VictoryStampBanner: React.FC<VictoryStampBannerProps> = ({
   labelOverride,
   animateKey,
   className = '',
+  showParticles = true,
 }) => {
   const stamp = getVictoryStamp(stampId);
   const label = labelOverride ?? stamp.stampLabel ?? 'VICTORY';
+  const theme = getBannerClothTheme(stamp.id);
 
   if (size === 'sm') {
     return (
@@ -135,7 +340,7 @@ export const VictoryStampBanner: React.FC<VictoryStampBannerProps> = ({
           stamp.stampClass ?? 'victory-stamp-wax_classic'
         } ${className}`}
       >
-        <span className="w-5 h-5 rounded-full bg-black/25 flex items-center justify-center shrink-0">
+        <span className="w-5 h-5 rounded-full bg-black/35 flex items-center justify-center shrink-0">
           <span className="scale-[0.42] origin-center inline-flex">
             <StampArtworkSvg stampId={stamp.id} />
           </span>
@@ -146,55 +351,138 @@ export const VictoryStampBanner: React.FC<VictoryStampBannerProps> = ({
   }
 
   return (
-    <div key={animateKey} className={`relative flex flex-col items-center gap-2 anim-victory-stamp ${className}`}>
-      {/* Radiant wax slam ring burst */}
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute top-0 w-20 h-20 rounded-full border-2 anim-victory-burst"
-        style={{ borderColor: stamp.primaryColor }}
-      />
-      <div className="relative flex items-center justify-center">
-        {/* Twin swallowtail cloth ribbon */}
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 110 40"
-          className="pointer-events-none absolute -bottom-2.5 w-24 h-8 opacity-95"
-        >
-          <polygon
-            points="10,4 38,4 38,34 22,26 10,36"
-            fill={stamp.secondaryColor}
-            stroke={stamp.primaryColor}
-            strokeWidth="1.2"
-          />
-          <polygon
-            points="100,4 72,4 72,34 88,26 100,36"
-            fill={stamp.secondaryColor}
-            stroke={stamp.primaryColor}
-            strokeWidth="1.2"
-          />
-        </svg>
+    <div
+      key={animateKey}
+      className={`relative flex flex-col items-center select-none ${className}`}
+      style={{ minWidth: '220px' }}
+    >
+      {/* Dynamic Celebration Particle Burst */}
+      {showParticles && (
+        <VictoryParticlesCanvas
+          primaryColor={stamp.primaryColor}
+          secondaryColor={stamp.secondaryColor}
+        />
+      )}
 
-        <div
-          className={`relative w-20 h-20 rounded-full flex items-center justify-center ${
-            stamp.stampClass ?? 'victory-stamp-wax_classic'
-          }`}
-        >
-          <span className="absolute inset-1 rounded-full border border-dashed border-white/45 pointer-events-none" />
-          {stamp.id === 'sovereign_crest' && (
-            <span className="absolute -inset-1.5 rounded-full border border-[#FFE8A3]/55 pointer-events-none" />
-          )}
-          <StampArtworkSvg stampId={stamp.id} />
+      {/* Heraldic Banner Unfurl Assembly */}
+      <div className="relative flex flex-col items-center anim-banner-unfurl">
+        {/* Burnished Metal Crossbar & Finials */}
+        <div className="relative z-20 flex items-center justify-center w-full max-w-[210px] h-3">
+          {/* Left finial sphere */}
+          <div
+            className="w-3.5 h-3.5 rounded-full shadow-md border border-white/40 shrink-0"
+            style={{
+              background: `radial-gradient(circle at 30% 30%, #FFF8DF, ${theme.rodColor} 60%, #4A2804 100%)`,
+            }}
+          />
+          {/* Horizontal crossbar rod */}
+          <div
+            className="flex-1 h-2 rounded-sm shadow-inner mx-[-2px]"
+            style={{
+              background: `linear-gradient(180deg, #FFFDF5 0%, ${theme.rodColor} 50%, #4A2804 100%)`,
+            }}
+          />
+          {/* Right finial sphere */}
+          <div
+            className="w-3.5 h-3.5 rounded-full shadow-md border border-white/40 shrink-0"
+            style={{
+              background: `radial-gradient(circle at 30% 30%, #FFF8DF, ${theme.rodColor} 60%, #4A2804 100%)`,
+            }}
+          />
         </div>
-      </div>
-      <div
-        className="relative z-10 px-3.5 py-1 rounded-full text-[10px] font-mono font-bold tracking-[0.16em] uppercase border shadow-md"
-        style={{
-          color: '#FFF7E2',
-          backgroundColor: 'rgba(18, 12, 8, 0.92)',
-          borderColor: `${stamp.primaryColor}99`,
-        }}
-      >
-        {label}
+
+        {/* Heraldic Cloth Body with Gentle Sway */}
+        <div
+          className="relative z-10 w-44 pt-3 pb-6 px-3 flex flex-col items-center anim-cloth-sway shadow-[0_16px_36px_rgba(0,0,0,0.8)] border-x-2 border-b-2"
+          style={{
+            background: theme.bg,
+            borderColor: theme.border,
+            clipPath: 'polygon(0 0, 100% 0, 100% 90%, 50% 100%, 0 90%)',
+          }}
+        >
+          {/* Embroidered Inner Border Trim */}
+          <div
+            className="pointer-events-none absolute inset-1.5 border border-dashed opacity-50"
+            style={{
+              borderColor: theme.rodColor,
+              clipPath: 'polygon(0 0, 100% 0, 100% 89%, 50% 99%, 0 89%)',
+            }}
+          />
+
+          {/* Twin Swallowtail Floating Ribbons */}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 160 50"
+            className="pointer-events-none absolute -bottom-5 w-40 h-12 z-0"
+          >
+            {/* Left Ribbon */}
+            <polygon
+              points="10,0 48,0 48,42 28,32 10,46"
+              fill={theme.ribbonBg}
+              stroke={theme.ribbonBorder}
+              strokeWidth="1.4"
+              className="anim-ribbon-left"
+            />
+            {/* Right Ribbon */}
+            <polygon
+              points="150,0 112,0 112,42 132,32 150,46"
+              fill={theme.ribbonBg}
+              stroke={theme.ribbonBorder}
+              strokeWidth="1.4"
+              className="anim-ribbon-right"
+            />
+          </svg>
+
+          {/* Center Medallion / Wax Slam with Shockwave */}
+          <div className="relative z-20 flex items-center justify-center my-1">
+            {/* Radiant Shockwave Burst */}
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute w-20 h-20 rounded-full border-2 anim-victory-burst"
+              style={{ borderColor: stamp.primaryColor }}
+            />
+
+            {/* Medallion Core */}
+            <div
+              className={`relative w-18 h-18 rounded-full flex items-center justify-center anim-victory-stamp ${
+                stamp.stampClass ?? 'victory-stamp-wax_classic'
+              }`}
+            >
+              <span className="absolute inset-1 rounded-full border border-dashed border-white/50 pointer-events-none" />
+              {stamp.id === 'sovereign_crest' && (
+                <span className="absolute -inset-1 rounded-full border-2 border-[#FFE8A3]/70 pointer-events-none" />
+              )}
+              <StampArtworkSvg stampId={stamp.id} />
+            </div>
+          </div>
+
+          {/* Triumphant Label Inscription */}
+          <div
+            className="relative z-20 mt-2 px-3 py-1 rounded-md text-[10px] font-mono font-bold tracking-[0.18em] uppercase text-center border shadow-lg"
+            style={{
+              color: '#FFF8EA',
+              backgroundColor: 'rgba(14, 10, 8, 0.94)',
+              borderColor: `${stamp.primaryColor}B3`,
+              boxShadow: `0 4px 12px rgba(0,0,0,0.6), 0 0 10px ${stamp.primaryColor}33`,
+            }}
+          >
+            {label}
+          </div>
+
+          {/* Golden Tassel / Fringe Accents */}
+          <div
+            className="pointer-events-none absolute bottom-0.5 w-full flex justify-around px-3"
+            aria-hidden="true"
+          >
+            {Array.from({ length: 7 }).map((_, i) => (
+              <span
+                key={i}
+                className="w-1.5 h-2 rounded-b-sm opacity-80"
+                style={{ backgroundColor: theme.fringeColor }}
+              />
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -203,59 +491,106 @@ export const VictoryStampBanner: React.FC<VictoryStampBannerProps> = ({
 interface ChampionPedestalProps {
   sealId?: PedestalSealId | string | null;
   active?: boolean;
+  size?: 'sm' | 'md' | 'lg';
   children: React.ReactNode;
   className?: string;
+  showArtBackdrop?: boolean;
 }
 
 /**
- * Hand-sculpted SVG runic pedestal bezel and aura cradling ally UnitEmblem medallions.
+ * Handcrafted artsy Hero Pedestal Seal.
+ * Renders high-fidelity medallion artwork beneath allied hero units,
+ * accented with luminous runic aura orbits and polished beveling.
  */
 export const ChampionPedestal: React.FC<ChampionPedestalProps> = ({
   sealId,
   active = true,
+  size = 'md',
   children,
   className = '',
+  showArtBackdrop = true,
 }) => {
   if (!active) {
     return <>{children}</>;
   }
+
   const seal = getPedestalSeal(sealId);
+  const sealArtUrl = seal.sealArtUrl;
+
+  const sizeClasses =
+    size === 'sm'
+      ? 'p-[2px]'
+      : size === 'lg'
+      ? 'p-[5px]'
+      : 'p-[3px]';
+
   return (
     <div
-      className={`relative inline-flex items-center justify-center rounded-full p-[3px] transition-transform ${
+      className={`relative inline-flex items-center justify-center rounded-full transition-all group ${sizeClasses} ${
         seal.pedestalClass ?? 'pedestal-seal-carved_amber'
       } ${className}`}
+      title={seal.name}
     >
-      {/* Ornate SVG Ring Overlay Tailored per Pedestal Seal */}
+      {/* Artsy Medallion Artwork Foundation */}
+      {showArtBackdrop && sealArtUrl && (
+        <div className="absolute inset-0 rounded-full overflow-hidden pointer-events-none opacity-45 group-hover:opacity-75 transition-opacity">
+          <img
+            src={sealArtUrl}
+            alt={seal.name}
+            className="w-full h-full object-cover anim-seal-spin"
+            referrerPolicy="no-referrer"
+            onError={(e) => {
+              // Hide image if failed to preserve clean SVG fallback
+              (e.target as HTMLElement).style.display = 'none';
+            }}
+          />
+        </div>
+      )}
+
+      {/* Luminous Glow Sheen Layer */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -inset-1 rounded-full anim-seal-sheen"
+        style={{
+          boxShadow: `0 0 12px ${seal.primaryColor}55, inset 0 0 6px ${seal.secondaryColor}44`,
+        }}
+      />
+
+      {/* Ornate Runic Bezel Ring with Rotating Sacred Geometry */}
       <svg
         aria-hidden="true"
         viewBox="0 0 48 48"
-        className={`pointer-events-none absolute -inset-[3px] w-[calc(100%+6px)] h-[calc(100%+6px)] ${
-          seal.id === 'sovereign_crown' || seal.id === 'runic_frost' ? 'anim-rune-orbit' : ''
-        }`}
+        className="pointer-events-none absolute -inset-[3px] w-[calc(100%+6px)] h-[calc(100%+6px)] anim-seal-spin"
       >
         {seal.id === 'carved_amber' && (
           <>
-            <circle cx="24" cy="4" r="1.4" fill="#F0BC5A" />
-            <circle cx="44" cy="24" r="1.4" fill="#F0BC5A" />
-            <circle cx="24" cy="44" r="1.4" fill="#F0BC5A" />
-            <circle cx="4" cy="24" r="1.4" fill="#F0BC5A" />
+            <circle cx="24" cy="24" r="22" fill="none" stroke="#D8A24A" strokeWidth="1.2" strokeDasharray="3 3" opacity="0.9" />
+            <circle cx="24" cy="3" r="1.6" fill="#FFE39C" />
+            <circle cx="45" cy="24" r="1.6" fill="#FFE39C" />
+            <circle cx="24" cy="45" r="1.6" fill="#FFE39C" />
+            <circle cx="3" cy="24" r="1.6" fill="#FFE39C" />
+            <polygon points="24,1.5 26,5 22,5" fill="#D8A24A" />
+            <polygon points="24,46.5 26,43 22,43" fill="#D8A24A" />
           </>
         )}
         {seal.id === 'emerald_ivy' && (
           <>
-            <circle cx="24" cy="24" r="21.5" fill="none" stroke="#52E5B0" strokeWidth="1" strokeDasharray="5 3" opacity="0.85" />
-            <path d="M12 37 C17 42 31 42 36 37" fill="none" stroke="#A7F3D0" strokeWidth="1.8" strokeLinecap="round" />
-            <circle cx="24" cy="43" r="1.7" fill="#A7F3D0" />
+            <circle cx="24" cy="24" r="22" fill="none" stroke="#52E5B0" strokeWidth="1.4" strokeDasharray="5 3" opacity="0.95" />
+            <path d="M10 38 C16 44 32 44 38 38" fill="none" stroke="#A7F3D0" strokeWidth="1.8" strokeLinecap="round" />
+            <circle cx="24" cy="3" r="1.8" fill="#A7F3D0" />
+            <circle cx="45" cy="24" r="1.8" fill="#A7F3D0" />
+            <circle cx="24" cy="45" r="1.8" fill="#A7F3D0" />
+            <circle cx="3" cy="24" r="1.8" fill="#A7F3D0" />
           </>
         )}
         {seal.id === 'ember_crest' && (
           <>
-            <circle cx="24" cy="24" r="21.5" fill="none" stroke="#FF8D4D" strokeWidth="1.3" strokeDasharray="3 3" opacity="0.92" />
-            <polygon points="24,1.5 26.2,5.5 21.8,5.5" fill="#FFCB63" />
-            <polygon points="24,46.5 26.2,42.5 21.8,42.5" fill="#FFCB63" />
-            <polygon points="1.5,24 5.5,26.2 5.5,21.8" fill="#FF8D4D" />
-            <polygon points="46.5,24 42.5,26.2 42.5,21.8" fill="#FF8D4D" />
+            <circle cx="24" cy="24" r="22" fill="none" stroke="#FF8D4D" strokeWidth="1.4" strokeDasharray="4 2" opacity="0.95" />
+            <polygon points="24,1.5 27,6 21,6" fill="#FFCB63" />
+            <polygon points="24,46.5 27,42 21,42" fill="#FFCB63" />
+            <polygon points="1.5,24 6,27 6,21" fill="#FF8D4D" />
+            <polygon points="46.5,24 42,27 42,21" fill="#FF8D4D" />
+            <circle cx="24" cy="24" r="20" fill="none" stroke="#B8391E" strokeWidth="0.8" opacity="0.75" />
           </>
         )}
         {seal.id === 'runic_frost' && (
@@ -264,26 +599,31 @@ export const ChampionPedestal: React.FC<ChampionPedestalProps> = ({
               points="24,2 39,9 46,24 39,39 24,46 9,39 2,24 9,9"
               fill="none"
               stroke="#7CE8FF"
-              strokeWidth="1.2"
-              opacity="0.85"
+              strokeWidth="1.4"
+              opacity="0.92"
             />
-            <circle cx="24" cy="2" r="1.6" fill="#E0F7FF" />
-            <circle cx="46" cy="24" r="1.6" fill="#E0F7FF" />
-            <circle cx="24" cy="46" r="1.6" fill="#E0F7FF" />
-            <circle cx="2" cy="24" r="1.6" fill="#E0F7FF" />
+            <circle cx="24" cy="2" r="1.8" fill="#E0F7FF" />
+            <circle cx="46" cy="24" r="1.8" fill="#E0F7FF" />
+            <circle cx="24" cy="46" r="1.8" fill="#E0F7FF" />
+            <circle cx="2" cy="24" r="1.8" fill="#E0F7FF" />
           </>
         )}
         {seal.id === 'sovereign_crown' && (
           <>
-            <circle cx="24" cy="24" r="22" fill="none" stroke="#FFE8A3" strokeWidth="1.3" strokeDasharray="4 2" />
-            <polygon points="24,0.5 27,5.5 21,5.5" fill="#FFF7D6" />
-            <polygon points="24,47.5 27,42.5 21,42.5" fill="#F6CF77" />
-            <polygon points="0.5,24 5.5,27 5.5,21" fill="#F6CF77" />
-            <polygon points="47.5,24 42.5,27 42.5,21" fill="#F6CF77" />
+            <circle cx="24" cy="24" r="22" fill="none" stroke="#FFE8A3" strokeWidth="1.6" strokeDasharray="4 2" />
+            <polygon points="24,0.5 27.5,6 20.5,6" fill="#FFF7D6" />
+            <polygon points="24,47.5 27.5,42 20.5,42" fill="#F6CF77" />
+            <polygon points="0.5,24 6,27.5 6,20.5" fill="#F6CF77" />
+            <polygon points="47.5,24 42,27.5 42,20.5" fill="#F6CF77" />
+            <circle cx="24" cy="24" r="19.5" fill="none" stroke="#F5C758" strokeWidth="0.8" opacity="0.8" />
           </>
         )}
       </svg>
-      {children}
+
+      {/* Hero Unit Token Elevated in Center */}
+      <div className="relative z-10 flex items-center justify-center drop-shadow-[0_4px_8px_rgba(0,0,0,0.85)]">
+        {children}
+      </div>
     </div>
   );
 };

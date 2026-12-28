@@ -3,6 +3,8 @@ import { Crown, Heart, Shield, Sparkles, Swords, X } from 'lucide-react';
 import { CombatSnapshot } from '../games/crownHex/types';
 import { CHAMP_BY_ID } from '../games/crownHex/data';
 import { UnitEmblem } from './UnitArt';
+import { ChampionPedestal } from './VictoryStampBanner';
+import { usePlayer } from '../context/PlayerContext';
 
 interface BattleRecapCardProps {
   snapshot: CombatSnapshot;
@@ -15,6 +17,8 @@ export const BattleRecapCard: React.FC<BattleRecapCardProps> = ({
   roundLabel,
   onDismiss,
 }) => {
+  const { preferences } = usePlayer();
+  const equippedSeal = preferences?.qol?.equippedCosmetics?.pedestalSeal;
   const summary = useMemo(() => {
     const allies = snapshot.units.filter((u) => u.team === 'a');
     const enemies = snapshot.units.filter((u) => u.team === 'b');
@@ -108,12 +112,14 @@ export const BattleRecapCard: React.FC<BattleRecapCardProps> = ({
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
         {summary.mvpDmg && (
           <div className="rounded-lg bg-black/30 border border-white/10 px-2.5 py-2 flex items-center gap-2 min-w-0">
-            <UnitEmblem
-              id={summary.mvpDmg.defId}
-              accent={CHAMP_BY_ID[summary.mvpDmg.defId]?.accent}
-              size={30}
-              className="shrink-0"
-            />
+            <ChampionPedestal sealId={equippedSeal} size="sm">
+              <UnitEmblem
+                id={summary.mvpDmg.defId}
+                accent={CHAMP_BY_ID[summary.mvpDmg.defId]?.accent}
+                size={28}
+                className="shrink-0"
+              />
+            </ChampionPedestal>
             <div className="min-w-0">
               <div className="text-[10px] text-[#F5C758] font-semibold inline-flex items-center gap-1">
                 <Swords size={10} /> MVP Damage
@@ -130,12 +136,14 @@ export const BattleRecapCard: React.FC<BattleRecapCardProps> = ({
 
         {summary.mvpTank && (
           <div className="rounded-lg bg-black/30 border border-white/10 px-2.5 py-2 flex items-center gap-2 min-w-0">
-            <UnitEmblem
-              id={summary.mvpTank.defId}
-              accent={CHAMP_BY_ID[summary.mvpTank.defId]?.accent}
-              size={30}
-              className="shrink-0"
-            />
+            <ChampionPedestal sealId={equippedSeal} size="sm">
+              <UnitEmblem
+                id={summary.mvpTank.defId}
+                accent={CHAMP_BY_ID[summary.mvpTank.defId]?.accent}
+                size={28}
+                className="shrink-0"
+              />
+            </ChampionPedestal>
             <div className="min-w-0">
               <div className="text-[10px] text-[#7CE8FF] font-semibold inline-flex items-center gap-1">
                 <Shield size={10} /> Frontline Wall
@@ -152,12 +160,14 @@ export const BattleRecapCard: React.FC<BattleRecapCardProps> = ({
 
         {summary.mvpHeal && summary.mvpHeal.healingDone > 0 ? (
           <div className="rounded-lg bg-black/30 border border-white/10 px-2.5 py-2 flex items-center gap-2 min-w-0">
-            <UnitEmblem
-              id={summary.mvpHeal.defId}
-              accent={CHAMP_BY_ID[summary.mvpHeal.defId]?.accent}
-              size={30}
-              className="shrink-0"
-            />
+            <ChampionPedestal sealId={equippedSeal} size="sm">
+              <UnitEmblem
+                id={summary.mvpHeal.defId}
+                accent={CHAMP_BY_ID[summary.mvpHeal.defId]?.accent}
+                size={28}
+                className="shrink-0"
+              />
+            </ChampionPedestal>
             <div className="min-w-0">
               <div className="text-[10px] text-[#6CF2BA] font-semibold inline-flex items-center gap-1">
                 <Heart size={10} /> Top Sustain

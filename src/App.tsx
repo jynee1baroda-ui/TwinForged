@@ -17,6 +17,7 @@ import { CoopModal } from './components/CoopModal';
 import { GlobalSearchModal, QuickDestination } from './components/GlobalSearchModal';
 import { LobbyView } from './components/LobbyView';
 import { OnboardingModal } from './components/OnboardingModal';
+import { OnlineDuelModal, PvpGameMode } from './components/OnlineDuelModal';
 import { SafetyModal } from './components/SafetyModal';
 import { SaveLoadModal } from './components/SaveLoadModal';
 import { StartArenaId, StartScreen } from './components/StartScreen';
@@ -98,6 +99,7 @@ export default function App() {
   const [saveKeyCounter, setSaveKeyCounter] = useState(0);
   const [showGlobalLoadModal, setShowGlobalLoadModal] = useState(false);
   const [showCoopModal, setShowCoopModal] = useState(false);
+  const [showPvpModal, setShowPvpModal] = useState(false);
   const [showSafetyModal, setShowSafetyModal] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showSearchModal, setShowSearchModal] = useState(false);
@@ -185,6 +187,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (showPvpModal) { setShowPvpModal(false); return; }
         if (showSearchModal) { setShowSearchModal(false); return; }
         if (accountModalTab) { setAccountModalTab(null); return; }
         if (showOnboarding) { setShowOnboarding(false); return; }
@@ -201,7 +204,7 @@ export default function App() {
         setShowSearchModal((v) => !v);
         return;
       }
-      if (accountModalTab || showSearchModal) return;
+      if (accountModalTab || showSearchModal || showPvpModal) return;
       const kb = preferences.motor.keybinds;
       const key = e.key === ' ' ? ' ' : e.key.toLowerCase();
       if (key === kb.openSearch.toLowerCase()) {
@@ -223,6 +226,7 @@ export default function App() {
     showCoopModal,
     showGlobalLoadModal,
     showOnboarding,
+    showPvpModal,
     showSafetyModal,
     showSearchModal,
     view,
@@ -341,6 +345,17 @@ export default function App() {
       room,
     });
     setView('coop-double');
+  };
+
+  const handleLaunchPvpDuel = (game: PvpGameMode, roomCode: string, opponentName: string) => {
+    sfx.buy();
+    if (game === 'crown-hex') {
+      navigate('crown-hex', 'versus', false);
+    } else if (game === 'banner-clash') {
+      navigate('banner-clash', 'versus', false);
+    } else {
+      navigate('relic-blitz');
+    }
   };
 
   const toggleMute = () => {
@@ -636,6 +651,10 @@ export default function App() {
               sfx.click();
               setShowCoopModal(true);
             }}
+            onOpenOnlineDuel={() => {
+              sfx.click();
+              setShowPvpModal(true);
+            }}
             onOpenCommunity={() => {
               setRecordsTab('community');
               navigate('records');
@@ -769,6 +788,13 @@ export default function App() {
             navigate('coop-double', null, false);
           }}
           onClose={() => setShowCoopModal(false)}
+        />
+      )}
+
+      {showPvpModal && (
+        <OnlineDuelModal
+          onLaunchPvpDuel={handleLaunchPvpDuel}
+          onClose={() => setShowPvpModal(false)}
         />
       )}
 

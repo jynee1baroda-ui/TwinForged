@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Flame,
   FolderOpen,
+  Globe,
   Hammer,
   HelpCircle,
   Palette,
@@ -39,6 +40,7 @@ interface LobbyViewProps {
   onLaunchRelicBlitz: () => void;
   onOpenLoadModal: () => void;
   onOpenCoopHub: () => void;
+  onOpenOnlineDuel?: () => void;
   onOpenCommunity: () => void;
   onOpenForge: () => void;
   onOpenArmory: () => void;
@@ -57,6 +59,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   onLaunchRelicBlitz,
   onOpenLoadModal,
   onOpenCoopHub,
+  onOpenOnlineDuel,
   onOpenCommunity,
   onOpenForge,
   onOpenArmory,
@@ -269,9 +272,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         </section>
       )}
 
-      <OakenDivider label="Co-op & Daily Challenge" />
+      <OakenDivider label="Multiplayer & Daily Challenge" />
 
-      {/* Live 2v2 Double Board + Daily Seeded Challenge Spotlights */}
+      {/* Live 2v2 Double Board + Online Matchmaking + Daily Seeded Challenge Spotlights */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="relative lg:col-span-7 oaken-plaque rounded-2xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-[#E7B04B]/42">
           <OakenCornerRivets size="sm" />
@@ -281,20 +284,30 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             </div>
             <div className="space-y-0.5 min-w-0">
               <div className="text-xs font-semibold text-[#F4C86A]">
-                Live 2v2 Double Board Co-op · Familiar 6×6 Prep
+                Multiplayer &amp; Live Co-op · Familiar 6×6 Prep
               </div>
               <p className="text-xs text-[#C6D0DF] leading-relaxed">
-                Draft on your own 6×6 Crown Hex board alongside a live friend, then merge onto the 12×6 battlefield. Autosaves every round — resume anytime from Saved Matches.
+                Play live 2v2 double board co-op with friends, find online PvP matches across all 3 game modes, or share room invite links.
               </p>
             </div>
           </div>
           <div className="flex flex-wrap sm:flex-col gap-1.5 shrink-0">
+            {onOpenOnlineDuel && (
+              <button
+                onClick={onOpenOnlineDuel}
+                className="py-2 px-4 rounded-xl bg-[#17283D] border border-[#5BA4F5]/50 hover:border-[#5BA4F5]/85 hover:bg-[#1E3552] text-[#9ED0FF] text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+                title="Instant online matchmaking across all 3 game modes"
+              >
+                <Globe size={13} className="text-[#5BA4F5]" />
+                Online Duel Matchmaking
+              </button>
+            )}
             <button
               onClick={onOpenCoopHub}
               className="py-2 px-4 rounded-xl bg-[#121926] border border-[#7CE8FF]/45 hover:border-[#7CE8FF]/85 hover:bg-[#192336] text-[#B8F0FF] text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
             >
               <Users size={13} className="text-[#7CE8FF]" />
-              Co-op &amp; Invite Links
+              2v2 Co-op &amp; Room Codes
             </button>
             <button
               onClick={onOpenCommunity}

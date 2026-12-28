@@ -144,15 +144,34 @@ export const CosmeticSwitcherModal: React.FC<CosmeticSwitcherModalProps> = ({ on
                   )}
 
                   {item.category === 'pedestalSeal' && (
-                    <div className="w-12 h-12 rounded-lg bg-[#0D1119] border border-white/10 flex items-center justify-center shrink-0">
-                      <ChampionPedestal sealId={item.id}>
-                        <UnitEmblem id="iron_guard" accent={item.primaryColor} size={24} />
-                      </ChampionPedestal>
+                    <div className="relative w-14 h-14 rounded-xl overflow-hidden border border-white/20 shrink-0 flex items-center justify-center group/seal bg-[#0D1119] shadow-inner">
+                      {item.sealArtUrl ? (
+                        <>
+                          <img
+                            src={item.sealArtUrl}
+                            alt={item.name}
+                            className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover/seal:scale-110"
+                            referrerPolicy="no-referrer"
+                          />
+                          <div className="absolute inset-0 bg-black/30 group-hover/seal:bg-black/10 transition-colors" />
+                          <div className="relative z-10 scale-90 drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]">
+                            <ChampionPedestal sealId={item.id} size="sm" showArtBackdrop={false}>
+                              <UnitEmblem id="iron_guard" accent={item.primaryColor} size={22} />
+                            </ChampionPedestal>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="w-12 h-12 rounded-lg bg-[#0D1119] border border-white/10 flex items-center justify-center shrink-0">
+                          <ChampionPedestal sealId={item.id}>
+                            <UnitEmblem id="iron_guard" accent={item.primaryColor} size={24} />
+                          </ChampionPedestal>
+                        </div>
+                      )}
                     </div>
                   )}
 
                   {item.category === 'victoryStamp' && (
-                    <div className="shrink-0">
+                    <div className="shrink-0 flex items-center">
                       <VictoryStampBanner stampId={item.id} size="sm" />
                     </div>
                   )}
