@@ -33,6 +33,9 @@ export interface PersistentStats {
   bannerClashWins: number;
   bannerClashGames: number;
   bannerClashBestTrophies: number;
+  relicBlitzBestWave: number;
+  relicBlitzRuns: number;
+  relicBlitzClears: number;
   integrityHash?: string;
 }
 
@@ -97,6 +100,9 @@ const DEFAULT_STATS: PersistentStats = {
   bannerClashWins: 0,
   bannerClashGames: 0,
   bannerClashBestTrophies: 0,
+  relicBlitzBestWave: 0,
+  relicBlitzRuns: 0,
+  relicBlitzClears: 0,
 };
 
 function statsPayloadHash(s: Omit<PersistentStats, 'integrityHash'>): string {
@@ -109,6 +115,9 @@ function statsPayloadHash(s: Omit<PersistentStats, 'integrityHash'>): string {
       bannerClashWins: s.bannerClashWins,
       bannerClashGames: s.bannerClashGames,
       bannerClashBestTrophies: s.bannerClashBestTrophies,
+      relicBlitzBestWave: s.relicBlitzBestWave,
+      relicBlitzRuns: s.relicBlitzRuns,
+      relicBlitzClears: s.relicBlitzClears,
     })
   );
 }
@@ -132,6 +141,9 @@ export function loadStats(): PersistentStats {
       bannerClashWins: safeInt(parsed.bannerClashWins),
       bannerClashGames: safeInt(parsed.bannerClashGames),
       bannerClashBestTrophies: safeInt(parsed.bannerClashBestTrophies, 0, 50),
+      relicBlitzBestWave: safeInt(parsed.relicBlitzBestWave, 0, 200),
+      relicBlitzRuns: safeInt(parsed.relicBlitzRuns),
+      relicBlitzClears: safeInt(parsed.relicBlitzClears),
       integrityHash: typeof parsed.integrityHash === 'string' ? parsed.integrityHash : undefined,
     };
   } catch {
@@ -164,6 +176,9 @@ export function saveMatchRecord(record: Omit<MatchRecord, 'id' | 'date'>): Persi
     bannerClashWins: current.bannerClashWins,
     bannerClashGames: current.bannerClashGames,
     bannerClashBestTrophies: current.bannerClashBestTrophies,
+    relicBlitzBestWave: current.relicBlitzBestWave,
+    relicBlitzRuns: current.relicBlitzRuns,
+    relicBlitzClears: current.relicBlitzClears,
   };
 
   if (cleanRecord.game === 'crown-hex') {
@@ -193,6 +208,37 @@ export function saveMatchRecord(record: Omit<MatchRecord, 'id' | 'date'>): Persi
   return next;
 }
 
+export function recordRelicBlitzProgress(
+  waveReached: number,
+  cleared: boolean,
+  countAsNewRun = false
+): PersistentStats {
+  const current = loadStats();
+  const safeWave = safeInt(waveReached, 1, 200);
+  const base: Omit<PersistentStats, 'integrityHash'> = {
+    matches: current.matches,
+    crownHexWins: current.crownHexWins,
+    crownHexGames: current.crownHexGames,
+    crownHexBestRound: current.crownHexBestRound,
+    bannerClashWins: current.bannerClashWins,
+    bannerClashGames: current.bannerClashGames,
+    bannerClashBestTrophies: current.bannerClashBestTrophies,
+    relicBlitzBestWave: Math.max(current.relicBlitzBestWave, safeWave),
+    relicBlitzRuns: current.relicBlitzRuns + (countAsNewRun ? 1 : 0),
+    relicBlitzClears: current.relicBlitzClears + (cleared ? 1 : 0),
+  };
+  const next: PersistentStats = {
+    ...base,
+    integrityHash: statsPayloadHash(base),
+  };
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore quota errors
+  }
+  return next;
+}
+
 export function clearStats(): PersistentStats {
   const empty: PersistentStats = { ...DEFAULT_STATS, matches: [] };
   try {
@@ -206,7 +252,14 @@ export function clearStats(): PersistentStats {
 function buildSaveSummary(data: CrownHexSaveData | BannerClashSaveData): string {
   if (data.game === 'crown-hex') {
     const p1 = data.commanders[0];
-    const modeLbl = data.mode === 'versus' ? '2P Duel' : data.mode === 'siege' ? 'Boss Siege' : 'Solo';
+    const modeLbl =
+      data.mode === 'versus'
+        ? '2P Duel'
+        : data.mode === 'siege'
+          ? 'Boss Siege'
+          : data.mode === 'ladder'
+            ? 'AI Ladder'
+            : 'Solo';
     return `Round ${data.round} · ${p1?.hp ?? 100} HP · ${p1?.gold ?? 0}g · ${modeLbl}`;
   }
   const p1 = data.players[0];

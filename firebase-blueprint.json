@@ -179,6 +179,12 @@
         "aiNames": { "type": "array" },
         "aiWaveLeft": { "type": "array" },
         "aiWaveRight": { "type": "array" },
+        "prepEndsAt": { "type": "number" },
+        "pausedForPartner": { "type": "boolean" },
+        "lockedAllies": { "type": "array" },
+        "lockedAugments": { "type": "array" },
+        "lastResult": { "type": "object" },
+        "feed": { "type": "array" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -207,7 +213,7 @@
     },
     "CoopPlayerSaveDoc": {
       "title": "CoopPlayerSaveDoc",
-      "description": "Per-player persistent roster, bench, items, gold, level, and boons for an active 2v2 co-op room.",
+      "description": "Per-player persistent roster, bench, items, gold, level, and real-time readiness/gifts for an active 2v2 co-op room.",
       "type": "object",
       "properties": {
         "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -222,6 +228,12 @@
         "bagItems": { "type": "array" },
         "augments": { "type": "array" },
         "boonPickedRounds": { "type": "array" },
+        "ready": { "type": "boolean" },
+        "giftGoldSentTotal": { "type": "number" },
+        "healUsedRound": { "type": "number" },
+        "pingSeq": { "type": "number" },
+        "pingText": { "type": "string", "maxLength": 60 },
+        "combatReport": { "type": "object" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
@@ -239,6 +251,70 @@
         "boonPickedRounds",
         "updatedAt"
       ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public opt-in commander rank card containing no PII or email.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "level": { "type": "number" },
+        "ladderTier": { "type": "number" },
+        "crownHexWins": { "type": "number" },
+        "bannerClashWins": { "type": "number" },
+        "relicBlitzBestWave": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "displayName",
+        "level",
+        "ladderTier",
+        "crownHexWins",
+        "bannerClashWins",
+        "relicBlitzBestWave",
+        "updatedAt"
+      ]
+    },
+    "SharedBuildDoc": {
+      "title": "SharedBuildDoc",
+      "description": "Community-shared squad build code with atomic vote tracking.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "game": { "type": "string", "enum": ["crown-hex", "banner-clash", "relic-blitz"] },
+        "modeTag": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "squadCode": { "type": "string", "minLength": 1, "maxLength": 3600 },
+        "notes": { "type": "string", "maxLength": 280 },
+        "votes": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "authorName",
+        "title",
+        "game",
+        "modeTag",
+        "squadCode",
+        "notes",
+        "votes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SharedBuildVoteDoc": {
+      "title": "SharedBuildVoteDoc",
+      "description": "Per-user marker doc ensuring one upvote per verified user on a shared build.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "createdAt"]
     }
   },
   "firestore": {
@@ -269,6 +345,18 @@
     "/coopRooms/{roomCode}/players/{userId}": {
       "schema": { "$ref": "#/entities/CoopPlayerSaveDoc" },
       "description": "Owner-protected per-player units, bench, items, gold, level, and boons inside a co-op room."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public opt-in commander rank entries (no PII)."
+    },
+    "/sharedBuilds/{buildId}": {
+      "schema": { "$ref": "#/entities/SharedBuildDoc" },
+      "description": "Public shared squad builds published by verified players."
+    },
+    "/sharedBuilds/{buildId}/votes/{userId}": {
+      "schema": { "$ref": "#/entities/SharedBuildVoteDoc" },
+      "description": "Per-user atomic upvote lock documents for shared builds."
     }
   }
 }

@@ -333,6 +333,56 @@ export const UnitEmblem: React.FC<UnitEmblemProps> = ({
             <path d="M17 34l7-3.5 7 3.5" stroke="#F5C758" strokeWidth="2.6" strokeLinecap="round" fill="none" />
           </g>
         );
+      case 'crimson_fencer':
+        return (
+          <g filter={`url(#${filterId})`}>
+            {/* Swept crimson duelist rapier with ornate cup hilt */}
+            <path d="M10 38L36 10l3-2-2 4L12 40l-2-2z" fill="#E8EEF6" stroke="#FFFFFF" strokeWidth="0.9" />
+            <path d="M14 26c4 4 8 8 10 10-4 3-9 2-12-1s-3-8 2-9z" fill="#9E2A35" stroke="#F5C758" strokeWidth="1.8" />
+            <path d="M22 16l6 6M28 12l4 4" stroke="#E05252" strokeWidth="2" strokeLinecap="round" />
+            <circle cx="15" cy="33" r="2.6" fill="#F5C758" stroke="#FFF7DE" strokeWidth="0.8" />
+          </g>
+        );
+      case 'dawn_cleric':
+        return (
+          <g filter={`url(#${filterId})`}>
+            {/* Radiant sun chalice with feathered dawn wings */}
+            <path d="M6 21c5-4 10-3 12 2M42 21c-5-4-10-3-12 2" stroke="#F5C758" strokeWidth="2.4" strokeLinecap="round" fill="none" />
+            <path d="M15 16h18v7a9 9 0 0 1-18 0v-7z" fill="#2A3E36" stroke="#6CF2BA" strokeWidth="2" />
+            <path d="M24 32v9M17 41h14" stroke="#DCA242" strokeWidth="2.6" strokeLinecap="round" />
+            <path d="M24 9v6M21 12h6" stroke="#FFF4C4" strokeWidth="2" strokeLinecap="round" />
+            <circle cx="24" cy="23" r="2.5" fill="#FFFBF0" />
+          </g>
+        );
+      case 'runic_sentinel':
+        return (
+          <g filter={`url(#${filterId})`}>
+            {/* Carved stone tower shield with glowing arcane sigil */}
+            <polygon points="24,6 38,12 36,31 24,42 12,31 10,12" fill="#1E2F3D" stroke="#4FD1C5" strokeWidth="2.2" strokeLinejoin="round" />
+            <polygon points="24,12 32,17 30,28 24,35 18,28 16,17" fill="#14222E" stroke="#DCA242" strokeWidth="1.5" />
+            <path d="M24 15v16M18 22h12" stroke="#7CE8FF" strokeWidth="2.2" strokeLinecap="round" />
+            <circle cx="24" cy="22" r="3" fill="#FFFBF0" stroke="#4FD1C5" strokeWidth="1" />
+          </g>
+        );
+      case 'chrono_scholar':
+        return (
+          <g filter={`url(#${filterId})`}>
+            {/* Celestial brass hourglass with starlight sand */}
+            <path d="M13 8h22l-8 16 8 16H13l8-16-8-16z" fill="#1A2C40" stroke="#DCA242" strokeWidth="2.2" strokeLinejoin="round" />
+            <polygon points="18,12 30,12 24,22" fill="#7CE8FF" fillOpacity="0.6" />
+            <polygon points="24,28 31,37 17,37" fill="#7CE8FF" fillOpacity="0.85" />
+            <circle cx="24" cy="24" r="2" fill="#FFFBF0" />
+          </g>
+        );
+      case 'astral_valiant':
+        return (
+          <g filter={`url(#${filterId})`}>
+            {/* Star-forged winged helm with radiant crest */}
+            <path d="M7 18c6-5 11-5 17 0 6-5 11-5 17 0-4 7-9 10-17 12-8-2-13-5-17-12z" fill="#1D2A45" stroke="#7CE8FF" strokeWidth="2" />
+            <polygon points="24,8 29,21 24,41 19,21" fill="#F5C758" stroke="#FFF7DE" strokeWidth="1.5" strokeLinejoin="round" />
+            <circle cx="24" cy="19" r="3.4" fill="#FFFBF0" stroke="#7CE8FF" strokeWidth="1.2" />
+          </g>
+        );
 
       // --- BANNER CLASH BEASTS & TOKENS ---
       case 'bc_beetle':
@@ -449,6 +499,109 @@ export const UnitEmblem: React.FC<UnitEmblemProps> = ({
             <polygon points="16,22 22,19.5 20,26.5" fill="#FFE082" />
             <polygon points="32,22 26,19.5 28,26.5" fill="#FFE082" />
             <path d="M18 33l6-3.5 6 3.5" stroke="#FFE082" strokeWidth="2.4" strokeLinecap="round" fill="none" />
+          </g>
+        );
+      case 'bc_ram':
+        return (
+          <g filter={`url(#${filterId})`}>
+            {/* Curled ironwood ram horns & carved snout */}
+            <path d="M12 22c-5-8 2-16 9-12M36 22c5-8-2-16-9-12" fill="none" stroke="#DCA242" strokeWidth="4" strokeLinecap="round" />
+            <polygon points="14,16 34,16 32,35 24,42 16,35" fill="#465163" stroke="#C7D2E4" strokeWidth="2" strokeLinejoin="round" />
+            <circle cx="19" cy="24" r="2.2" fill="#FFF7DE" />
+            <circle cx="29" cy="24" r="2.2" fill="#FFF7DE" />
+            <path d="M20 34h8" stroke="#1E2530" strokeWidth="2.4" strokeLinecap="round" />
+          </g>
+        );
+      case 'bc_knight':
+        return (
+          <g filter={`url(#${filterId})`}>
+            {/* Greathelm with amber visor & bridge crest */}
+            <path d="M14 14c0-5 4-8 10-8s10 3 10 8v19c0 4-4 8-10 9-6-1-10-5-10-9V14z" fill="#2A3A52" stroke="#DCA242" strokeWidth="2.2" />
+            <path d="M15 22h18M24 14v22" stroke="#111824" strokeWidth="3.2" strokeLinecap="round" />
+            <path d="M16 22h16" stroke="#7EA2D6" strokeWidth="1.4" strokeLinecap="round" />
+            <circle cx="24" cy="12" r="2.2" fill="#F5C758" />
+          </g>
+        );
+      case 'bc_alchemist':
+        return (
+          <g filter={`url(#${filterId})`}>
+            {/* Bubbling emerald potion flask */}
+            <rect x="19" y="8" width="10" height="6" rx="1.5" fill="#6E4A28" stroke="#DCA242" strokeWidth="1.6" />
+            <path d="M20 14L10 33a6 6 0 0 0 5.4 8.5h17.2A6 6 0 0 0 38 33L28 14h-8z" fill="#18382F" stroke="#54E0A4" strokeWidth="2" />
+            <path d="M13 31h22l-2.5 7.5H15.5L13 31z" fill="#34A87F" fillOpacity="0.85" />
+            <circle cx="21" cy="26" r="2" fill="#B8F8DE" />
+            <circle cx="27" cy="22" r="1.4" fill="#B8F8DE" />
+          </g>
+        );
+      case 'bc_boar':
+        return (
+          <g filter={`url(#${filterId})`}>
+            {/* Armored tusk boar head */}
+            <ellipse cx="24" cy="26" rx="14" ry="12" fill="#5E3B35" stroke="#D98E7C" strokeWidth="2" />
+            <path d="M12 31c-4-2-6-6-4-10M36 31c4-2 6-6 4-10" stroke="#F5EDE4" strokeWidth="3.2" strokeLinecap="round" fill="none" />
+            <ellipse cx="24" cy="31" rx="6" ry="4" fill="#8C594F" stroke="#F5C758" strokeWidth="1.2" />
+            <circle cx="18" cy="22" r="2.2" fill="#141820" />
+            <circle cx="30" cy="22" r="2.2" fill="#141820" />
+          </g>
+        );
+      case 'bc_eagle':
+        return (
+          <g filter={`url(#${filterId})`}>
+            {/* Gale eagle soaring wings & golden beak */}
+            <path d="M5 18c8-7 15-4 19 2 4-6 11-9 19-2-5 10-12 16-19 20-7-4-14-10-19-20z" fill="#234263" stroke="#82B9F5" strokeWidth="2" />
+            <polygon points="24,18 19,27 29,27" fill="#F5C758" stroke="#FFF7DE" strokeWidth="1" />
+            <circle cx="19" cy="19" r="1.8" fill="#FFFBF0" />
+            <circle cx="29" cy="19" r="1.8" fill="#FFFBF0" />
+          </g>
+        );
+      case 'bc_paladin':
+        return (
+          <g filter={`url(#${filterId})`}>
+            {/* Radiant dawn shield & golden starburst */}
+            <path d="M24 6l14 5.5v12c0 8.5-6 14-14 18-8-4-14-9.5-14-18v-12L24 6z" fill="#302818" stroke="#F5C451" strokeWidth="2.2" />
+            <path d="M24 12v21M14 22h20" stroke="#FFF4C4" strokeWidth="2.6" strokeLinecap="round" />
+            <circle cx="24" cy="22" r="4" fill="#F5C451" stroke="#FFFFFF" strokeWidth="1" />
+          </g>
+        );
+      case 'bc_griffin':
+        return (
+          <g filter={`url(#${filterId})`}>
+            {/* Storm griffin crest with lightning wings */}
+            <path d="M4 16l10 1 10-7 10 7 10-1-6 14-14 12-14-12-6-14z" fill="#183448" stroke="#7CE8FF" strokeWidth="2" strokeLinejoin="round" />
+            <polygon points="24,18 19,26 24,25 22,33 30,23 25,24" fill="#F5C758" stroke="#FFFFFF" strokeWidth="0.8" />
+            <circle cx="18" cy="19" r="2" fill="#FFFBF0" />
+            <circle cx="30" cy="19" r="2" fill="#FFFBF0" />
+          </g>
+        );
+      case 'tok_bee':
+        return (
+          <g filter={`url(#${filterId})`}>
+            {/* Translucent buzzing wings & striped amber honey bee */}
+            <ellipse cx="16" cy="18" rx="6" ry="4" transform="rotate(-25 16 18)" fill="#E6F4FF" fillOpacity="0.65" stroke="#FFFFFF" strokeWidth="1" />
+            <ellipse cx="32" cy="18" rx="6" ry="4" transform="rotate(25 32 18)" fill="#E6F4FF" fillOpacity="0.65" stroke="#FFFFFF" strokeWidth="1" />
+            <ellipse cx="24" cy="27" rx="8.5" ry="10.5" fill="#E5A93B" stroke="#221608" strokeWidth="2" />
+            <path d="M16.5 24h15M16.5 30h15" stroke="#221608" strokeWidth="2.8" strokeLinecap="round" />
+            <circle cx="21" cy="20" r="1.5" fill="#141820" />
+            <circle cx="27" cy="20" r="1.5" fill="#141820" />
+          </g>
+        );
+      case 'tok_squire':
+        return (
+          <g filter={`url(#${filterId})`}>
+            {/* Small riveted wooden buckler & short sword */}
+            <path d="M24 9l10 4v9c0 6.5-4 11-10 14-6-3-10-7.5-10-14v-9l10-4z" fill="#2A3B52" stroke="#8BA7CC" strokeWidth="2" />
+            <line x1="24" y1="14" x2="24" y2="30" stroke="#FFF7DE" strokeWidth="2.2" strokeLinecap="round" />
+            <line x1="19" y1="22" x2="29" y2="22" stroke="#DCA242" strokeWidth="2.2" strokeLinecap="round" />
+          </g>
+        );
+      case 'tok_wolf':
+        return (
+          <g filter={`url(#${filterId})`}>
+            {/* Fierce carved wolf pup crest */}
+            <polygon points="12,18 16,8 24,16 32,8 36,18 33,34 24,40 15,34" fill="#3B424E" stroke="#CBD5E1" strokeWidth="2" strokeLinejoin="round" />
+            <circle cx="19" cy="24" r="2.2" fill="#F5C758" />
+            <circle cx="29" cy="24" r="2.2" fill="#F5C758" />
+            <polygon points="24,28 21,32 27,32" fill="#141820" />
           </g>
         );
       default:
@@ -578,7 +731,6 @@ export const TraitIcon: React.FC<IconProps> = ({ id, size = 16, color = '#E5A93B
   const uid = useId().replace(/:/g, '');
   const tabletBgId = `tr_bg_${uid}`;
   const tabletRimId = `tr_rim_${uid}`;
-  const runeGlowId = `tr_glow_${uid}`;
 
   const renderRune = () => {
     switch (id) {
@@ -776,59 +928,117 @@ export const ItemIcon: React.FC<IconProps> = ({ id, size = 20, color = '#E5A93B'
   const render = () => {
     switch (id) {
       case 'blade':
-      case 'sunblade':
-      case 'zephyr_edge':
         return (
           <g>
-            {/* Forged Runic Broadsword with glowing edge and fuller */}
+            {/* Classic forged iron broadsword */}
             <path d="M5 19L19 5l2 2L7 21H5V19z" fill={color} fillOpacity="0.85" stroke="#FFFFFF" strokeWidth="0.9" />
             <path d="M8 16l8-8" stroke="#FFEAA7" strokeWidth="1.2" strokeLinecap="round" />
-            {/* Swept bronze crossguard */}
             <path d="M5.5 13.5l5 5" stroke="#E5A93B" strokeWidth="2.8" strokeLinecap="round" />
             <circle cx="5" cy="20" r="1.4" fill="#FFF2C9" />
           </g>
         );
+      case 'sunblade':
+        return (
+          <g>
+            {/* Radiant golden solar greatsword with sun flare rays */}
+            <path d="M12 2.5v3M5 7l2 2M19 7l-2 2" stroke="#FFE082" strokeWidth="1.4" strokeLinecap="round" />
+            <polygon points="12,5 15,10 13.5,16 10.5,16 9,10" fill={color} stroke="#FFF8DF" strokeWidth="1" strokeLinejoin="round" />
+            <path d="M7.5 15.5h9" stroke="#F5C758" strokeWidth="2.6" strokeLinecap="round" />
+            <line x1="12" y1="16" x2="12" y2="21.5" stroke="#C98A3A" strokeWidth="2.2" strokeLinecap="round" />
+            <circle cx="12" cy="11" r="1.5" fill="#FFFBF0" />
+          </g>
+        );
+      case 'zephyr_edge':
+        return (
+          <g>
+            {/* Twin swept wind-curved saber blades */}
+            <path d="M4 19c4-1 9-5 13-14-1 6-5 12-11 16l-2-2z" fill={color} stroke="#E8FFF5" strokeWidth="1" strokeLinejoin="round" />
+            <path d="M20 19c-4-1-9-5-13-14 1 6 5 12 11 16l2-2z" fill={color} fillOpacity="0.55" stroke="#E8FFF5" strokeWidth="0.9" strokeLinejoin="round" />
+            <circle cx="12" cy="14" r="1.7" fill="#FFFBF0" />
+          </g>
+        );
       case 'mail':
+        return (
+          <g>
+            {/* Riveted steel chainmail breastplate */}
+            <path d="M6 6.5l4-2.5h4l4 2.5 2 3.5-3 2v7.5H7V12l-3-2 2-3.5z" fill={color} fillOpacity="0.38" stroke={color} strokeWidth="1.8" strokeLinejoin="round" />
+            <path d="M8.5 11.5h7M8.5 15h7" stroke="#E8EEF6" strokeWidth="1.1" strokeDasharray="1.8 1.4" strokeLinecap="round" />
+            <circle cx="12" cy="8.5" r="1.3" fill="#FFF7E0" />
+          </g>
+        );
       case 'aegis':
+        return (
+          <g>
+            {/* Winged kite shield with protective core */}
+            <path d="M3 10.5c3-1 5 0 6 1.5M21 10.5c-3-1-5 0-6 1.5" stroke="#FFF4C4" strokeWidth="1.6" strokeLinecap="round" />
+            <path d="M12 3l6.5 3v5.5c0 4.8-3 8-6.5 9.8-3.5-1.8-6.5-5-6.5-9.8V6L12 3z" fill={color} fillOpacity="0.45" stroke={color} strokeWidth="1.9" />
+            <path d="M12 6.5v11M8 11.5h8" stroke="#FFF7E0" strokeWidth="1.6" strokeLinecap="round" />
+          </g>
+        );
       case 'titan_plate':
+        return (
+          <g>
+            {/* Heavy horned fortress pauldrons & boulder chestplate */}
+            <path d="M3 8.5L6.5 5l3.5 2h4l3.5-2L21 8.5l-1.5 5.5-3-1v7h-9v-7l-3 1L3 8.5z" fill={color} fillOpacity="0.5" stroke="#FFEAA7" strokeWidth="1.6" strokeLinejoin="round" />
+            <polygon points="12,9.5 15,12.5 12,16.5 9,12.5" fill="#F5C758" stroke="#FFFBF0" strokeWidth="0.9" />
+          </g>
+        );
       case 'phantom_mail':
         return (
           <g>
-            {/* Heavy riveted plate cuirass with carved heraldic cross */}
-            <path
-              d="M12 2.5l7.5 3.5v6c0 5-3.5 8.5-7.5 10-4-1.5-7.5-5-7.5-10V6L12 2.5z"
-              fill={color}
-              fillOpacity="0.35"
-              stroke={color}
-              strokeWidth="2"
-            />
-            <path d="M12 6v12M7.5 11h9" stroke="#FFF7E0" strokeWidth="1.8" strokeLinecap="round" />
-            <circle cx="12" cy="11" r="2.2" fill={color} stroke="#FFF7E0" strokeWidth="0.8" />
+            {/* Spectral shadowed cloak armor with glowing twin eyes */}
+            <path d="M12 3c-4 0-6.5 3-6.5 7l-1.5 9.5 4-2 4 3 4-3 4 2L18.5 10c0-4-2.5-7-6.5-7z" fill="#2A1E3F" stroke={color} strokeWidth="1.7" strokeLinejoin="round" />
+            <ellipse cx="9.8" cy="10.2" rx="1.3" ry="0.9" fill="#7CE8FF" />
+            <ellipse cx="14.2" cy="10.2" rx="1.3" ry="0.9" fill="#7CE8FF" />
           </g>
         );
       case 'rod':
-      case 'rabadon':
-      case 'spell_surge':
         return (
           <g>
             {/* Gnarled ironwood wizard staff crowned with raw mana crystal */}
             <line x1="5" y1="20" x2="16" y2="9" stroke="#C4A882" strokeWidth="2.8" strokeLinecap="round" />
             <line x1="5" y1="20" x2="16" y2="9" stroke="#63472C" strokeWidth="1.2" strokeLinecap="round" />
-            {/* Floating multi-faceted arcane diamond */}
             <polygon points="18,2.5 21.5,6.5 18,10.5 14,6.5" fill={color} stroke="#FFFFFF" strokeWidth="1.1" />
             <circle cx="18" cy="6.5" r="1.5" fill="#FFFFFF" />
-            <path d="M12 11l4-1" stroke="#F5C758" strokeWidth="1.2" />
+          </g>
+        );
+      case 'rabadon':
+        return (
+          <g>
+            {/* Pointed arcane archmage hat crowned with star rune */}
+            <path d="M3 18.5c4.5-2 13.5-2 18 0-3 1.8-6 2.5-9 2.5s-6-.7-9-2.5z" fill={color} fillOpacity="0.8" stroke="#FFF4FF" strokeWidth="1.3" />
+            <path d="M7.5 17L12 3.5l4.5 5 1 8.5" fill={color} fillOpacity="0.9" stroke="#FFF4FF" strokeWidth="1.3" strokeLinejoin="round" />
+            <circle cx="12" cy="13.5" r="1.8" fill="#F5C758" stroke="#FFFFFF" strokeWidth="0.7" />
+          </g>
+        );
+      case 'spell_surge':
+        return (
+          <g>
+            {/* Storm orb scepter crackling with arcane arcs */}
+            <line x1="12" y1="21" x2="12" y2="11.5" stroke="#C9B08A" strokeWidth="2.5" strokeLinecap="round" />
+            <circle cx="12" cy="8.5" r="5" fill={color} fillOpacity="0.35" stroke={color} strokeWidth="1.7" />
+            <polygon points="13,4.5 9.5,9 12,9 11,12.5 14.5,8 12,8" fill="#FFFBF0" />
           </g>
         );
       case 'bow':
-      case 'stormbow':
         return (
           <g>
-            {/* Carved yew hunting bow with glowing nocked arrow */}
+            {/* Carved yew hunting bow with nocked arrow */}
             <path d="M6 4.5c9 2.5 12 7.5 12 7.5s-3 5-12 7.5" fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" />
             <line x1="6" y1="4.5" x2="6" y2="19.5" stroke="#E5DDD0" strokeWidth="1.2" />
             <line x1="3" y1="12" x2="21" y2="12" stroke="#FFF7E0" strokeWidth="1.8" strokeLinecap="round" />
             <polygon points="21,12 16,9.5 17,12 16,14.5" fill={color} stroke="#FFFFFF" strokeWidth="0.8" />
+          </g>
+        );
+      case 'stormbow':
+        return (
+          <g>
+            {/* Winged storm arbalest / lightning bow */}
+            <path d="M4 11c5-4 11-4 16 0" fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" />
+            <line x1="4.5" y1="11" x2="19.5" y2="11" stroke="#E0F4FF" strokeWidth="1.1" />
+            <line x1="12" y1="21" x2="12" y2="4" stroke="#FFF7DE" strokeWidth="2.1" strokeLinecap="round" />
+            <polygon points="12,2.5 8.5,8 12,6.8 15.5,8" fill="#7CE8FF" stroke="#FFFFFF" strokeWidth="0.8" />
+            <path d="M9.5 16h5" stroke="#F5C758" strokeWidth="2" strokeLinecap="round" />
           </g>
         );
       case 'lifedrinker':
@@ -1007,6 +1217,38 @@ export const FoodIcon: React.FC<IconProps> = ({ id, size = 28, color = '#E5A93B'
             <polygon points="12,2.5 15.5,8 21.5,9.5 17,14 18,20.5 12,17.5 6,20.5 7,14 2.5,9.5 8.5,8" fill="#6896E0" stroke="#E2EFFF" strokeWidth="1.4" />
           </g>
         );
+      case 'tonic':
+        return (
+          <g>
+            <rect x="9.5" y="2.5" width="5" height="3.5" rx="1" fill="#8C5E35" stroke="#F5C758" strokeWidth="0.9" />
+            <path d="M10 6L5 16a3.5 3.5 0 0 0 3.2 5h7.6a3.5 3.5 0 0 0 3.2-5L14 6h-4z" fill="#1C4235" stroke="#36D399" strokeWidth="1.5" />
+            <path d="M12 11.5v5.5M9.2 14.2h5.6" stroke="#E8FFF5" strokeWidth="1.8" strokeLinecap="round" />
+          </g>
+        );
+      case 'war_horn':
+        return (
+          <g>
+            <path d="M4.5 16c4-2 9-6.5 13-12.5l3 3c-3 7.5-8 12.5-14 13.5l-2-4z" fill="#E5A93B" stroke="#FFF4C4" strokeWidth="1.4" strokeLinejoin="round" />
+            <path d="M8.5 12.5l3 3M13 8.5l2.5 2.5" stroke="#5A3614" strokeWidth="1.3" />
+            <ellipse cx="19" cy="5" rx="2" ry="3.2" transform="rotate(-40 19 5)" fill="#FFF2C9" />
+          </g>
+        );
+      case 'iron_pike':
+        return (
+          <g>
+            <line x1="4" y1="20" x2="17" y2="7" stroke="#A8B5C9" strokeWidth="2.4" strokeLinecap="round" />
+            <polygon points="21.5,2.5 18,11 13,6" fill="#7CE8FF" stroke="#FFFFFF" strokeWidth="1.1" />
+            <path d="M9.5 11.5l3 3" stroke="#E5A93B" strokeWidth="2" strokeLinecap="round" />
+          </g>
+        );
+      case 'elixir':
+        return (
+          <g>
+            <rect x="9.5" y="2.5" width="5" height="3.5" rx="1" fill="#8C5E35" stroke="#F5C758" strokeWidth="0.9" />
+            <circle cx="12" cy="14" r="7" fill="#5E2318" stroke="#FF914D" strokeWidth="1.6" />
+            <path d="M12 9c2 2.5 3.5 4.2 3.5 6.2a3.5 3.5 0 0 1-7 0C8.5 13.2 10 11.5 12 9z" fill="#FFB347" stroke="#FFF7DE" strokeWidth="0.9" />
+          </g>
+        );
       default:
         return <circle cx="12" cy="12" r="7.5" fill={color} />;
     }
@@ -1149,6 +1391,89 @@ export const BoonIcon: React.FC<BoonIconProps> = ({
             {/* Giant's winged golden horned crown ascending into clouds */}
             <path d="M7 21l3-11 6 5 6-5 3 11H7z" fill={tierColors.accent} fillOpacity="0.5" stroke={tierColors.accent} strokeWidth="1.8" strokeLinejoin="round" />
             <circle cx="16" cy="13" r="2.5" fill="#FFFBF0" stroke="#FFFFFF" strokeWidth="1" />
+          </g>
+        );
+      case 'crown_boon':
+        return (
+          <g filter={`url(#${filterId})`}>
+            <path d="M7 22l2.5-10 6.5 4.5 6.5-4.5L25 22H7z" fill={tierColors.accent} fillOpacity="0.45" stroke={tierColors.accent} strokeWidth="1.7" strokeLinejoin="round" />
+            <rect x="7" y="23" width="18" height="2.6" rx="1" fill={tierColors.accent} />
+          </g>
+        );
+      case 'grand_legion':
+        return (
+          <g filter={`url(#${filterId})`}>
+            <line x1="16" y1="7" x2="16" y2="25" stroke="#FFF4C4" strokeWidth="2" strokeLinecap="round" />
+            <path d="M16 8h9v8l-4.5-2L16 16V8z" fill={tierColors.accent} fillOpacity="0.7" stroke="#FFF7DE" strokeWidth="1.2" />
+            <path d="M7 19h5v4H7zM20 19h5v4h-5z" fill={tierColors.accent} fillOpacity="0.4" stroke={tierColors.accent} strokeWidth="1.2" />
+          </g>
+        );
+      case 'golden_vault':
+      case 'royal_treasury':
+        return (
+          <g filter={`url(#${filterId})`}>
+            <circle cx="13" cy="17" r="5.5" fill="#B87616" stroke={tierColors.accent} strokeWidth="1.7" />
+            <circle cx="19" cy="14" r="5.5" fill="#D99B29" stroke="#FFF4C4" strokeWidth="1.7" />
+            <circle cx="19" cy="14" r="2" fill="#FFFBF0" />
+          </g>
+        );
+      case 'free_refresh':
+        return (
+          <g filter={`url(#${filterId})`}>
+            <path d="M23 14a7.5 7.5 0 1 0-1.5 7" fill="none" stroke={tierColors.accent} strokeWidth="2.1" strokeLinecap="round" />
+            <polygon points="23.5,8 25,15 18.5,13.5" fill="#FFFBF0" />
+          </g>
+        );
+      case 'forged_anvil':
+      case 'golden_foundry':
+        return (
+          <g filter={`url(#${filterId})`}>
+            <path d="M8 14h16l-2.5 4H10.5L8 14z" fill="#3B4252" stroke={tierColors.accent} strokeWidth="1.6" strokeLinejoin="round" />
+            <path d="M12 18h8l1.5 5h-11l1.5-5z" fill={tierColors.accent} fillOpacity="0.55" stroke="#FFF4C4" strokeWidth="1.2" />
+            <path d="M16 7v4M13 8.5l2 2M19 8.5l-2 2" stroke="#FFF4C4" strokeWidth="1.6" strokeLinecap="round" />
+          </g>
+        );
+      case 'field_medic':
+        return (
+          <g filter={`url(#${filterId})`}>
+            <circle cx="16" cy="16" r="8.5" fill="#1C3D32" stroke="#6CF2BA" strokeWidth="1.8" />
+            <path d="M16 10.5v11M10.5 16h11" stroke="#FFFBF0" strokeWidth="2.6" strokeLinecap="round" />
+          </g>
+        );
+      case 'master_artifact':
+      case 'relic_trove':
+        return (
+          <g filter={`url(#${filterId})`}>
+            <polygon points="16,6 24,13 21,25 11,25 8,13" fill={tierColors.accent} fillOpacity="0.35" stroke={tierColors.accent} strokeWidth="1.8" strokeLinejoin="round" />
+            <polygon points="16,10 20,15 16,21 12,15" fill="#FFFBF0" fillOpacity="0.85" />
+          </g>
+        );
+      case 'expedited_xp':
+      case 'tactician_scroll':
+        return (
+          <g filter={`url(#${filterId})`}>
+            <rect x="9" y="8" width="14" height="16" rx="2" fill="#2A2016" stroke={tierColors.accent} strokeWidth="1.7" />
+            <path d="M12.5 13h7M12.5 16.5h7M12.5 20h4.5" stroke="#FFF4C4" strokeWidth="1.5" strokeLinecap="round" />
+          </g>
+        );
+      case 'endless_growth':
+        return (
+          <g filter={`url(#${filterId})`}>
+            <path d="M16 25V12" stroke="#6CF2BA" strokeWidth="2.2" strokeLinecap="round" />
+            <path d="M16 18c-5 0-8-4-7-8.5 4.5 0 8 3 7 8.5zM16 15c5 0 8-4 7-8.5-4.5 0-8 3-7 8.5z" fill="#36D399" fillOpacity="0.7" stroke="#E8FFF5" strokeWidth="1.2" />
+          </g>
+        );
+      case 'star_forger':
+        return (
+          <g filter={`url(#${filterId})`}>
+            <polygon points="16,7 18.8,13 25,13.8 20.5,18.2 21.6,24.5 16,21.5 10.4,24.5 11.5,18.2 7,13.8 13.2,13" fill={tierColors.accent} stroke="#FFFBF0" strokeWidth="1.3" strokeLinejoin="round" />
+          </g>
+        );
+      case 'sanctuary_vow':
+        return (
+          <g filter={`url(#${filterId})`}>
+            <path d="M16 7l8 3.5v6.5c0 4.8-3.4 7.8-8 9.8-4.6-2-8-5-8-9.8v-6.5L16 7z" fill="#1C3D32" stroke="#6CF2BA" strokeWidth="1.8" />
+            <path d="M16 12v9M11.5 16.5h9" stroke="#FFFBF0" strokeWidth="2.2" strokeLinecap="round" />
           </g>
         );
       default:

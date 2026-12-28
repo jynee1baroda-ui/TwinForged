@@ -2,6 +2,7 @@ import { ItemId } from '../games/crownHex/types';
 import { RELIC_ITEMS } from '../games/crownHex/data';
 import { DEFAULT_PREFERENCES, PlayerPreferences, normalizePreferences } from './preferences';
 import { sanitizeDisplayName } from './integrity';
+import { loadStats } from './storage';
 
 export type MaterialId = 'blade' | 'mail' | 'rod' | 'bow' | 'essence';
 
@@ -102,6 +103,32 @@ export interface LevelMilestone {
   unlockTitle?: string;
 }
 
+export interface RankTierInfo {
+  name: string;
+  badge: string;
+  color: string;
+  accentBg: string;
+  minLevel: number;
+}
+
+export const RANK_TIERS: RankTierInfo[] = [
+  { name: 'Timber Novice', badge: 'I', color: '#C7B08F', accentBg: 'rgba(199, 176, 143, 0.14)', minLevel: 1 },
+  { name: 'Brass Recruit', badge: 'II', color: '#D9A86C', accentBg: 'rgba(217, 168, 108, 0.15)', minLevel: 3 },
+  { name: 'Iron Tactician', badge: 'III', color: '#9CC7E8', accentBg: 'rgba(156, 199, 232, 0.16)', minLevel: 6 },
+  { name: 'Amber Captain', badge: 'IV', color: '#F5C758', accentBg: 'rgba(245, 199, 88, 0.18)', minLevel: 10 },
+  { name: 'Emerald Warden', badge: 'V', color: '#58E0AC', accentBg: 'rgba(88, 224, 172, 0.16)', minLevel: 15 },
+  { name: 'Hearth Champion', badge: 'VI', color: '#FF9E66', accentBg: 'rgba(255, 158, 102, 0.18)', minLevel: 22 },
+  { name: 'Oaken Sovereign', badge: 'VII', color: '#FFE49E', accentBg: 'rgba(255, 228, 158, 0.22)', minLevel: 30 },
+];
+
+export function getRankTier(level: number): RankTierInfo {
+  let chosen = RANK_TIERS[0];
+  for (const tier of RANK_TIERS) {
+    if (level >= tier.minLevel) chosen = tier;
+  }
+  return chosen;
+}
+
 export const LEVEL_MILESTONES: LevelMilestone[] = [
   {
     level: 2,
@@ -121,7 +148,7 @@ export const LEVEL_MILESTONES: LevelMilestone[] = [
   {
     level: 4,
     title: 'Linebreaker',
-    rewardText: 'Unlocks Material Exchange Discount (-10%) + 100 Shards',
+    rewardText: 'Material Exchange Discount (-10%) + 100 Shards',
     shards: 100,
     essence: 1,
     unlockTitle: 'Linebreaker',
@@ -129,10 +156,17 @@ export const LEVEL_MILESTONES: LevelMilestone[] = [
   {
     level: 5,
     title: 'Banner Captain',
-    rewardText: '+15% XP from Boss Siege & Gauntlet + 120 Shards',
+    rewardText: '+15% XP from All Arena Runs + 120 Shards',
     shards: 120,
     essence: 2,
     unlockTitle: 'Banner Captain',
+  },
+  {
+    level: 6,
+    title: 'Hearth Regular',
+    rewardText: 'Guildhall Seal Bonus + 140 Shards + 2 Essence',
+    shards: 140,
+    essence: 2,
   },
   {
     level: 7,
@@ -143,6 +177,13 @@ export const LEVEL_MILESTONES: LevelMilestone[] = [
     unlockTitle: 'Relic Hunter',
   },
   {
+    level: 8,
+    title: 'Timber Veteran',
+    rewardText: 'High-Tier Cache + 190 Shards + 2 Essence',
+    shards: 190,
+    essence: 2,
+  },
+  {
     level: 10,
     title: 'Master Forgekeeper',
     rewardText: 'Master Crest + 250 Shards + 3 Essence',
@@ -150,13 +191,68 @@ export const LEVEL_MILESTONES: LevelMilestone[] = [
     essence: 3,
     unlockTitle: 'Master Forgekeeper',
   },
+  {
+    level: 12,
+    title: 'Iron Strategist',
+    rewardText: 'War Table Stipend + 280 Shards + 3 Essence',
+    shards: 280,
+    essence: 3,
+    unlockTitle: 'Iron Strategist',
+  },
+  {
+    level: 15,
+    title: 'Oaken Warden',
+    rewardText: 'Warden Chest + 340 Shards + 4 Essence',
+    shards: 340,
+    essence: 4,
+    unlockTitle: 'Oaken Warden',
+  },
+  {
+    level: 18,
+    title: 'Guild Vanguard',
+    rewardText: 'Veteran Reserve + 390 Shards + 4 Essence',
+    shards: 390,
+    essence: 4,
+  },
+  {
+    level: 20,
+    title: 'Crownbearer',
+    rewardText: 'Royal Treasury + 460 Shards + 5 Essence',
+    shards: 460,
+    essence: 5,
+    unlockTitle: 'Crownbearer',
+  },
+  {
+    level: 25,
+    title: 'Hearth Legend',
+    rewardText: 'Mythic Vault Cache + 600 Shards + 6 Essence',
+    shards: 600,
+    essence: 6,
+    unlockTitle: 'Hearth Legend',
+  },
+  {
+    level: 30,
+    title: 'Grand Sovereign',
+    rewardText: 'Sovereign Hoard + 850 Shards + 8 Essence',
+    shards: 850,
+    essence: 8,
+    unlockTitle: 'Grand Sovereign',
+  },
 ];
 
 export interface QuestDef {
   id: string;
   title: string;
   description: string;
-  metric: keyof PlayerStatsCounters | 'discoveries' | 'matchesPlayed' | 'winsTotal';
+  metric:
+    | keyof PlayerStatsCounters
+    | 'discoveries'
+    | 'matchesPlayed'
+    | 'winsTotal'
+    | 'accountLevel'
+    | 'forgeLevel'
+    | 'relicBlitzClears'
+    | 'relicBlitzBestWave';
   goal: number;
   xpReward: number;
   shardReward: number;
@@ -253,6 +349,116 @@ export const QUESTS: QuestDef[] = [
     essenceReward: 3,
     category: 'exploration',
   },
+  {
+    id: 'q_blitz_clear',
+    title: 'Anvil Trial',
+    description: 'Defeat Wave 5 Sovereign to clear your first Relic Blitz run.',
+    metric: 'relicBlitzClears',
+    goal: 1,
+    xpReward: 210,
+    shardReward: 110,
+    essenceReward: 2,
+    category: 'combat',
+  },
+  {
+    id: 'q_blitz_wave_8',
+    title: 'Endless Temper',
+    description: 'Reach Wave 8 or higher in Relic Blitz Endless Boss Rush.',
+    metric: 'relicBlitzBestWave',
+    goal: 8,
+    xpReward: 340,
+    shardReward: 185,
+    essenceReward: 3,
+    category: 'mastery',
+  },
+  {
+    id: 'q_crown_win_3',
+    title: 'Hex Strategist',
+    description: 'Claim 3 victories in Crown Hex (Solo, Siege, or Ladder).',
+    metric: 'crownHexWins',
+    goal: 3,
+    xpReward: 290,
+    shardReward: 150,
+    essenceReward: 2,
+    category: 'combat',
+  },
+  {
+    id: 'q_banner_win_3',
+    title: 'Bridge Champion',
+    description: 'Win 3 full runs on the Banner Clash bridge.',
+    metric: 'bannerClashWins',
+    goal: 3,
+    xpReward: 280,
+    shardReward: 145,
+    essenceReward: 2,
+    category: 'combat',
+  },
+  {
+    id: 'q_round_10',
+    title: 'Deep Campaigner',
+    description: 'Reach Round 10 or higher in a Crown Hex run.',
+    metric: 'crownHexBestRound',
+    goal: 10,
+    xpReward: 240,
+    shardReward: 120,
+    essenceReward: 2,
+    category: 'exploration',
+  },
+  {
+    id: 'q_damage_15000',
+    title: 'Shattered Shields',
+    description: 'Deal 15,000 cumulative combat damage across runs.',
+    metric: 'totalDamageDealt',
+    goal: 15000,
+    xpReward: 360,
+    shardReward: 190,
+    essenceReward: 3,
+    category: 'combat',
+  },
+  {
+    id: 'q_forge_15',
+    title: 'Masterwork Smith',
+    description: 'Forge 15 weapons, armors, or relics at the Forge.',
+    metric: 'totalItemsForged',
+    goal: 15,
+    xpReward: 380,
+    shardReward: 200,
+    essenceReward: 3,
+    category: 'forge',
+  },
+  {
+    id: 'q_forge_lv_5',
+    title: 'Anvil Ascendant',
+    description: 'Raise your Forge Mastery skill to Level 5.',
+    metric: 'forgeLevel',
+    goal: 5,
+    xpReward: 350,
+    shardReward: 185,
+    essenceReward: 3,
+    category: 'forge',
+  },
+  {
+    id: 'q_level_10',
+    title: 'Seasoned Commander',
+    description: 'Reach Account Level 10 in the Twinforge Guildhall.',
+    metric: 'accountLevel',
+    goal: 10,
+    xpReward: 420,
+    shardReward: 240,
+    essenceReward: 4,
+    category: 'mastery',
+  },
+  {
+    id: 'q_wins_10',
+    title: 'Oaken Bannerlord',
+    description: 'Earn 10 total arena victories across all modes.',
+    metric: 'winsTotal',
+    goal: 10,
+    xpReward: 500,
+    shardReward: 290,
+    essenceReward: 4,
+    category: 'mastery',
+  },
 ];
 
 export const DEFAULT_PROGRESSION: PlayerProgression = {
@@ -315,6 +521,18 @@ export function getQuestMetricValue(prog: PlayerProgression, metric: QuestDef['m
   if (metric === 'discoveries') {
     return prog.discoveredUnits.length + prog.discoveredItems.length;
   }
+  if (metric === 'accountLevel') {
+    return prog.level;
+  }
+  if (metric === 'forgeLevel') {
+    return prog.forgeLevel;
+  }
+  if (metric === 'relicBlitzClears') {
+    return loadStats().relicBlitzClears;
+  }
+  if (metric === 'relicBlitzBestWave') {
+    return loadStats().relicBlitzBestWave;
+  }
   return prog.stats[metric] ?? 0;
 }
 
@@ -357,7 +575,10 @@ export function normalizeProgression(p: Partial<PlayerProgression>): PlayerProgr
 
   return {
     displayName: sanitizeDisplayName(p.displayName ?? '', DEFAULT_PROGRESSION.displayName),
-    avatarColor: typeof p.avatarColor === 'string' ? p.avatarColor.slice(0, 24) : '#F5B742',
+    avatarColor:
+      typeof p.avatarColor === 'string' && p.avatarColor.trim().length >= 1
+        ? p.avatarColor.trim().slice(0, 24)
+        : '#F5B742',
     xp: safeNum(p.xp, 0),
     level: safeNum(p.level, 1, 1, 200),
     forgeXp: safeNum(p.forgeXp, 0),

@@ -10,6 +10,8 @@ import {
 } from '../src/games/crownHex/data';
 import { ItemId, OwnedUnit, StarRank } from '../src/games/crownHex/types';
 import {
+  AI_ENEMY_PAIRS,
+  AI_PARTNER_NAMES,
   COOP_INITIAL_TEAM_HP,
   COOP_PREP_SECONDS,
   COOP_TARGET_ROUND,
@@ -20,6 +22,7 @@ import {
   CoopServerMessage,
   CoopSlot,
   HALF_BOARD_COLS,
+  generateAiPartnerUnits,
   mapLocalUnitsToDoubleBoard,
 } from '../src/lib/coopProtocol';
 
@@ -27,15 +30,6 @@ const ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ROOM_CODE_RE = /^TF-([A-Z0-9]{4}|[A-Z0-9]{8})$/;
 const MAX_LIVE_ROOMS = 250;
 const LIVE_ROOM_TTL_MS = 6 * 60 * 60 * 1000;
-const AI_PARTNER_NAMES = ['Aegis Warden', 'Briar Vanguard', 'Solaris Tactician', 'Kael Forgeborn'];
-const AI_ENEMY_PAIRS: [string, string][] = [
-  ['Iron Syndicate', 'Cinder Pack'],
-  ['Frost Legion', 'Dusk Stalkers'],
-  ['Gilded Guard', 'Thorn Covenant'],
-  ['Storm Vanguard', 'Ash Conclave'],
-  ['Obsidian Fist', 'Eclipse Choir'],
-  ['Crownbreakers', 'Void Harbingers'],
-];
 
 interface ClientMeta {
   ws: WebSocket;
@@ -55,6 +49,31 @@ interface LiveRoomRecord {
 }
 
 const liveRooms = new Map<string, LiveRoomRecord>();
+
+export function findLiveWsRoomSummary(codeRaw: string): {
+  code: string;
+  hostName: string;
+  guestName: string | null;
+  game: 'crown-hex';
+  isLive2v2: true;
+  phase: CoopLiveRoomState['phase'];
+} | null {
+  const code = codeRaw.trim().toUpperCase();
+  const rec = liveRooms.get(code);
+  if (!rec) return null;
+  return {
+    code: rec.state.code,
+    hostName: rec.state.host.name,
+    guestName: rec.state.guest?.name ?? null,
+    game: 'crown-hex',
+    isLive2v2: true,
+    phase: rec.state.phase,
+  };
+}
+
+export function getLiveWsRoomCount(): number {
+  return liveRooms.size;
+}
 
 function cleanName(raw: unknown, fallback: string): string {
   if (typeof raw !== 'string') return fallback;
@@ -134,16 +153,6 @@ function sanitizeAugments(rawAugs: unknown): string[] {
   return rawAugs
     .filter((a): a is string => typeof a === 'string' && /^[a-z0-9_]{1,40}$/.test(a))
     .slice(0, 12);
-}
-
-function generateAiPartnerUnits(round: number, seed: number): OwnedUnit[] {
-  const raw = generateAiArmy(Math.max(1, round), seed);
-  // Flip AI rows (0..2) into player-side rows (3..5) so the partner faces north!
-  return raw.map((u, idx) => ({
-    ...u,
-    uid: `partner_${round}_${idx}`,
-    boardPos: u.boardPos ? { row: Math.max(3, Math.min(5, 5 - u.boardPos.row)), col: Math.max(0, Math.min(5, u.boardPos.col)) } : { row: 4, col: idx % 6 },
-  }));
 }
 
 function buildWavesForRound(round: number, code: string): { left: OwnedUnit[]; right: OwnedUnit[]; names: [string, string] } {
@@ -476,8 +485,10 @@ export function attachCoopWebSocketServer(httpServer: http.Server): WebSocketSer
         meta.msgCount = 0;
       }
       meta.msgCount += 1;
-      if (meta.msgCount > 45) {
-        sendJson(ws, { type: 'room:error', message: 'Sending messages too quickly — please pause briefly.' });
+      if (meta.msgCount > 80) {
+        if (meta.msgCount === 81) {
+          sendJson(ws, { type: 'room:error', message: 'Sending messages too quickly — please pause briefly.' });
+        }
         return;
       }
 
@@ -825,10 +836,20 @@ export function attachCoopWebSocketServer(httpServer: http.Server): WebSocketSer
       switch (msg.type) {
         case 'room:add_ai_partner': {
           if (meta.slot !== 'host') return;
-          if (!st.guest || !st.guest.connected) {
+          if (!st.guest || (!st.guest.connected && !st.guest.isAiPartner)) {
             const partnerName = AI_PARTNER_NAMES[crypto.randomInt(0, AI_PARTNER_NAMES.length)];
             st.guest = createInitialPlayer('guest', `ai_${Date.now()}`, partnerName, true);
             st.guest.boardUnits = generateAiPartnerUnits(st.round, crypto.randomInt(1, 17));
+            st.guest.level = Math.min(18, Math.max(1, st.round));
+            st.guest.ready = true;
+            if (st.phase === 'prep' && (st.pausedForPartner || st.prepEndsAt === null)) {
+              st.pausedForPartner = false;
+              st.prepEndsAt = Date.now() + COOP_PREP_SECONDS * 1000;
+              clearTimers(record);
+              record.prepTimer = setTimeout(() => {
+                if (st.phase === 'prep') startCombatPhase(record);
+              }, (COOP_PREP_SECONDS + 1) * 1000);
+            }
             pushFeed(st, {
               slot: 'guest',
               name: 'Arena',

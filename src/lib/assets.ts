@@ -11,4 +11,10 @@ export const ASSETS = {
   relicBlitzCard: '/src/assets/images/oaken_relic_forge_1798323337851.jpg',
   crestTwinforge: '/src/assets/images/twinforge_seal_crest_1798321269498.jpg',
   crestRelic: '/src/assets/images/crest_relic_emblem_1798234292831.jpg',
+  startHearthBg: '/src/assets/images/oaken_start_hearth_1798425117147.jpg',
+  trophyHallBg: '/src/assets/images/oaken_trophy_hall_1798425116538.jpg',
+  boardMossyGlade: '/src/assets/images/board_mossy_glade_1798433520222.jpg',
+  boardEmberHearth: '/src/assets/images/board_ember_hearth_1798433520698.jpg',
+  boardFrostRunewood: '/src/assets/images/board_frost_runewood_1798433520414.jpg',
+  boardRoyalGilded: '/src/assets/images/board_royal_gilded_1798433520916.jpg',
 } as const;

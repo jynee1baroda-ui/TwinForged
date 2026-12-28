@@ -12,17 +12,23 @@ import {
   Swords,
   Trophy,
   Undo2,
+  X,
 } from 'lucide-react';
 import { BattleArmoryPanel, PostMatchBreakdown } from '../../components/AutobattlerPanels';
+import { BattleRecapCard } from '../../components/BattleRecapCard';
 import { ItemTooltip } from '../../components/ItemTooltip';
 import { QuickPlayGuide } from '../../components/QuickPlayGuide';
 import { ItemIcon, UnitEmblem } from '../../components/UnitArt';
 import { CrownHexLoadoutTooltip } from '../../components/UnitEquipmentTooltip';
+import { BoardThemeBackdrop } from '../../components/BoardThemeBackdrop';
+import { CosmeticPaletteButton } from '../../components/CosmeticSwitcherModal';
+import { ChampionPedestal, VictoryStampBanner } from '../../components/VictoryStampBanner';
 import { usePlayer } from '../../context/PlayerContext';
 import { ASSETS } from '../../lib/assets';
 import { sfx } from '../../lib/audio';
+import { getBoardTheme } from '../../lib/cosmetics';
 import { getArmoryItemCount } from '../../lib/autobattlerQol';
-import { saveMatchRecord } from '../../lib/storage';
+import { recordRelicBlitzProgress, saveMatchRecord } from '../../lib/storage';
 import { initCombat, stepCombat } from '../crownHex/combat';
 import {
   BOARD_SIZE,
@@ -31,6 +37,7 @@ import {
   CRAFTED_ITEMS,
   ITEMS,
   RELIC_ITEMS,
+  computeAuthoritativeUnitStats,
   findRecipeResult,
   getActiveTraitCounts,
 } from '../crownHex/data';
@@ -122,12 +129,65 @@ function makeEnemyWave(wave: number): OwnedUnit[] {
       { uid: 'e4_c', defId: 'night_reaper', star: 1, items: ['lifedrinker'], boardPos: { row: 2, col: 4 }, benchSlot: null },
     ];
   }
-  return [
-    { uid: 'e5_a', defId: 'creep_sovereign', star: 2, items: ['titan_plate', 'starlight_lance'], boardPos: { row: 2, col: 2 }, benchSlot: null },
-    { uid: 'e5_b', defId: 'citadel_warden', star: 1, items: ['aegis'], boardPos: { row: 2, col: 3 }, benchSlot: null },
-    { uid: 'e5_c', defId: 'void_arcanist', star: 1, items: ['rabadon'], boardPos: { row: 0, col: 1 }, benchSlot: null },
-    { uid: 'e5_d', defId: 'sky_valkyrie', star: 2, items: ['zephyr_edge'], boardPos: { row: 0, col: 4 }, benchSlot: null },
+  if (wave === 5) {
+    return [
+      { uid: 'e5_a', defId: 'creep_sovereign', star: 2, items: ['titan_plate', 'starlight_lance'], boardPos: { row: 2, col: 2 }, benchSlot: null },
+      { uid: 'e5_b', defId: 'citadel_warden', star: 1, items: ['aegis'], boardPos: { row: 2, col: 3 }, benchSlot: null },
+      { uid: 'e5_c', defId: 'void_arcanist', star: 1, items: ['rabadon'], boardPos: { row: 0, col: 1 }, benchSlot: null },
+      { uid: 'e5_d', defId: 'sky_valkyrie', star: 2, items: ['zephyr_edge'], boardPos: { row: 0, col: 4 }, benchSlot: null },
+    ];
+  }
+  // Endless Boss Rush scaling for Wave 6+
+  const extra = wave - TOTAL_WAVES;
+  const bossStar = Math.min(5, 2 + Math.floor((extra + 1) / 2)) as 1 | 2 | 3 | 4 | 5;
+  const guardStar = Math.min(4, 1 + Math.floor((extra + 1) / 2)) as 1 | 2 | 3 | 4 | 5;
+  const pool = ['citadel_warden', 'void_arcanist', 'sky_valkyrie', 'timber_colossus', 'storm_caller', 'night_reaper'] as const;
+  const gearPool = ['titan_plate', 'starlight_lance', 'aegis', 'rabadon', 'zephyr_edge', 'sunblade', 'stormbow', 'spell_surge'] as const;
+  const result: OwnedUnit[] = [
+    {
+      uid: `ex_${wave}_boss`,
+      defId: 'creep_sovereign',
+      star: bossStar,
+      items: [gearPool[wave % gearPool.length], gearPool[(wave + 2) % gearPool.length]],
+      boardPos: { row: 2, col: 2 },
+      benchSlot: null,
+    },
+    {
+      uid: `ex_${wave}_g1`,
+      defId: pool[wave % pool.length],
+      star: guardStar,
+      items: [gearPool[(wave + 1) % gearPool.length]],
+      boardPos: { row: 2, col: 3 },
+      benchSlot: null,
+    },
+    {
+      uid: `ex_${wave}_g2`,
+      defId: pool[(wave + 2) % pool.length],
+      star: guardStar,
+      items: [gearPool[(wave + 3) % gearPool.length]],
+      boardPos: { row: 0, col: 1 },
+      benchSlot: null,
+    },
+    {
+      uid: `ex_${wave}_g3`,
+      defId: pool[(wave + 4) % pool.length],
+      star: guardStar,
+      items: extra >= 2 ? [gearPool[(wave + 4) % gearPool.length], gearPool[(wave + 5) % gearPool.length]] : [gearPool[(wave + 4) % gearPool.length]],
+      boardPos: { row: 0, col: 4 },
+      benchSlot: null,
+    },
   ];
+  if (extra >= 3) {
+    result.push({
+      uid: `ex_${wave}_g4`,
+      defId: pool[(wave + 5) % pool.length],
+      star: guardStar,
+      items: [gearPool[(wave + 6) % gearPool.length]],
+      boardPos: { row: 1, col: 3 },
+      benchSlot: null,
+    });
+  }
+  return result;
 }
 
 function generateDraftOffers(wave: number, squad: OwnedUnit[]): DraftOffer[] {
@@ -147,7 +207,16 @@ function generateDraftOffers(wave: number, squad: OwnedUnit[]): DraftOffer[] {
       items: [c1, c2],
       accent: '#36D399',
     },
-    wave >= 3
+    wave >= 3 && wave % 3 === 0
+      ? {
+          id: `relic_guaranteed_${wave}_${relic}`,
+          kind: 'relic',
+          title: `★ ${ITEMS[relic].name}`,
+          subtitle: `Guaranteed Vault Relic (Every 3 Waves) · ${ITEMS[relic].shortText}`,
+          items: [relic],
+          accent: '#7CE8FF',
+        }
+      : wave >= 3
       ? {
           id: `relic_${wave}_${relic}`,
           kind: 'relic',
@@ -185,9 +254,12 @@ interface RbUndoEntry {
 }
 
 export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby }) => {
-  const { preferences, recordMatchOutcome, consumeArmoryItem, refundArmoryItem } = usePlayer();
+  const { preferences, recordMatchOutcome, consumeArmoryItem, refundArmoryItem, grantBonusShards, syncAchievements } = usePlayer();
+  const equippedCosmetics = preferences.qol.equippedCosmetics;
+  const boardTheme = getBoardTheme(equippedCosmetics?.boardTheme);
   const [phase, setPhase] = useState<BlitzPhase>('SETUP');
   const [wave, setWave] = useState(1);
+  const [endless, setEndless] = useState(false);
   const [lives, setLives] = useState(3);
   const [squad, setSquad] = useState<OwnedUnit[]>(() => makeStarterSquad());
   const [anvil, setAnvil] = useState<ItemId[]>(['blade', 'mail']);
@@ -278,6 +350,7 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
     sfx.click();
     const initialSquad = makeStarterSquad();
     setWave(1);
+    setEndless(false);
     setLives(3);
     setSquad(initialSquad);
     setAnvil(['blade', 'mail']);
@@ -296,6 +369,19 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
     rewardRecordedRef.current = false;
     setPhase('DRAFT');
     flash('Click two base components on the Anvil to fuse them live!');
+  };
+
+  const enterEndlessMode = () => {
+    sfx.readyPing();
+    setEndless(true);
+    const nextW = wave + 1;
+    setWave(nextW);
+    setOffers(generateDraftOffers(nextW, squad));
+    setDraftedThisWave(false);
+    setCombatSnap(null);
+    setLastOutcome(null);
+    setPhase('DRAFT');
+    flash(`Boss Rush Endless Wave ${nextW}! Guaranteed Vault Relic every 3rd wave.`);
   };
 
   // Pick one of 3 Forge Draft offers
@@ -321,7 +407,9 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
     const clickedId = anvil[idx];
     if (!clickedId) return;
 
-    // If another slot is already selected and both are base components, fuse live!
+    // If another slot is already selected:
+    // 1) 2 Base Components -> Forged Weapon
+    // 2) 2 non-Relic Forged Weapons -> Mythic Vault Relic!
     if (selectedAnvilIdx !== null && selectedAnvilIdx !== idx) {
       const firstId = anvil[selectedAnvilIdx];
       if (firstId && ITEMS[firstId]?.isComponent && ITEMS[clickedId]?.isComponent) {
@@ -339,6 +427,26 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
           flash(`Forged ${ITEMS[result].name} (${ITEMS[firstId].name} + ${ITEMS[clickedId].name})!`);
           return;
         }
+      } else if (
+        firstId &&
+        !ITEMS[firstId]?.isComponent &&
+        !ITEMS[clickedId]?.isComponent &&
+        !RELIC_ITEMS.includes(firstId) &&
+        !RELIC_ITEMS.includes(clickedId)
+      ) {
+        const relicPool = RELIC_ITEMS.length > 0 ? RELIC_ITEMS : (['starlight_lance'] as ItemId[]);
+        const forgedRelic = relicPool[(fusesDone + wave + idx + selectedAnvilIdx) % relicPool.length];
+        pushUndo();
+        sfx.relic();
+        setAnvil((prev) => {
+          const next = prev.filter((_, i) => i !== idx && i !== selectedAnvilIdx);
+          next.unshift(forgedRelic);
+          return next;
+        });
+        setFusesDone((n) => n + 1);
+        setSelectedAnvilIdx(0);
+        flash(`Transmuted into Mythic Relic: ${ITEMS[forgedRelic].name}! Click any hero to equip.`);
+        return;
       }
     }
 
@@ -349,6 +457,7 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
   // Equip selected anvil item onto a squad hero (with auto-forge!)
   const equipOnHero = (heroUid: string) => {
     if (selectedAnvilIdx === null) {
+      sfx.click();
       setSelectedHeroUid(heroUid);
       return;
     }
@@ -393,14 +502,55 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
     pushUndo();
     setAnvil((prev) => prev.filter((_, i) => i !== selectedAnvilIdx));
     setSquad((prev) => prev.map((u) => (u.uid === heroUid ? { ...u, items: nextItems } : u)));
+    setSelectedHeroUid(heroUid);
     setSelectedAnvilIdx(null);
     if (forgedName) {
       sfx.merge();
       flash(`Auto-forged ${forgedName} on ${CHAMP_BY_ID[hero.defId]?.name}!`);
+    } else if (RELIC_ITEMS.includes(itemId)) {
+      sfx.relic();
+      flash(`Equipped Relic ${ITEMS[itemId].name} on ${CHAMP_BY_ID[hero.defId]?.name}!`);
     } else {
       sfx.buy();
       flash(`Equipped ${ITEMS[itemId].name} on ${CHAMP_BY_ID[hero.defId]?.name}.`);
     }
+  };
+
+  // Unequip an item from a hero back onto the Live Anvil
+  const unequipFromHero = (heroUid: string, itemIdx: number) => {
+    if (phase !== 'DRAFT') return;
+    const hero = squad.find((u) => u.uid === heroUid);
+    const removed = hero?.items[itemIdx];
+    if (!hero || !removed) return;
+    pushUndo();
+    sfx.click();
+    setSquad((prev) =>
+      prev.map((u) =>
+        u.uid === heroUid ? { ...u, items: u.items.filter((_, idx) => idx !== itemIdx) } : u
+      )
+    );
+    setAnvil((prev) => [removed, ...prev]);
+    setAnvilTab('anvil');
+    setSelectedAnvilIdx(0);
+    flash(`Returned ${ITEMS[removed]?.name ?? removed} to Live Anvil.`);
+  };
+
+  // Reposition or swap selected hero on ally half (Rows 4–6 / index rows 3–5)
+  const moveHeroToTile = (row: number, col: number) => {
+    if (phase !== 'DRAFT' || row < 3 || !selectedHeroUid) return;
+    const hero = squad.find((u) => u.uid === selectedHeroUid);
+    if (!hero?.boardPos) return;
+    if (hero.boardPos.row === row && hero.boardPos.col === col) return;
+    const occupant = squad.find((u) => u.boardPos?.row === row && u.boardPos?.col === col);
+    pushUndo();
+    sfx.click();
+    setSquad((prev) =>
+      prev.map((u) => {
+        if (u.uid === hero.uid) return { ...u, boardPos: { row, col } };
+        if (occupant && u.uid === occupant.uid) return { ...u, boardPos: hero.boardPos };
+        return u;
+      })
+    );
   };
 
   // Start automated combat
@@ -447,7 +597,8 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
 
     if (win) {
       sfx.roundWin();
-      if (wave >= TOTAL_WAVES) {
+      recordRelicBlitzProgress(wave, !endless && wave === TOTAL_WAVES, false);
+      if (!endless && wave >= TOTAL_WAVES) {
         if (!rewardRecordedRef.current) {
           rewardRecordedRef.current = true;
           const rec = {
@@ -461,6 +612,7 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
             winnerLabel: 'Relic Blitz Cleared',
           };
           saveMatchRecord(rec);
+          recordRelicBlitzProgress(TOTAL_WAVES, false, true);
           const res = recordMatchOutcome(
             rec,
             squad.map((u) => u.defId),
@@ -469,8 +621,11 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
           setMatchStats({ xp: res.xp, shards: res.shards, damageDealt: totalDamageRef.current });
           setRewardBanner(`+${res.xp} XP · +${res.shards} Shards${res.leveledUp ? ` · Level ${res.newLevel}!` : ''}`);
         }
-        setPhase('FINISH');
+        setPhase('WAVE_RESULT');
       } else {
+        if (endless && wave >= 8) {
+          syncAchievements();
+        }
         setPhase('WAVE_RESULT');
       }
     } else {
@@ -480,22 +635,46 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
       if (nextLives <= 0) {
         if (!rewardRecordedRef.current) {
           rewardRecordedRef.current = true;
+          const rec = {
+            game: 'crown-hex' as const,
+            mode: 'siege' as const,
+            result: 'loss' as const,
+            roundReached: wave,
+            remainingHp: 0,
+            damageDealtTotal: totalDamageRef.current,
+            squadSummary,
+            winnerLabel: `Relic Blitz · Wave ${wave}`,
+          };
+          saveMatchRecord(rec);
+          recordRelicBlitzProgress(wave, false, true);
           const res = recordMatchOutcome(
-            {
-              game: 'crown-hex',
-              mode: 'siege',
-              result: 'loss',
-              roundReached: wave,
-              remainingHp: 0,
-              damageDealtTotal: totalDamageRef.current,
-              squadSummary,
-              winnerLabel: `Relic Blitz Wave ${wave}`,
-            },
+            rec,
             squad.map((u) => u.defId),
             [...anvil, ...squad.flatMap((u) => u.items)]
           );
           setMatchStats({ xp: res.xp, shards: res.shards, damageDealt: totalDamageRef.current });
           setRewardBanner(`+${res.xp} XP · +${res.shards} Shards`);
+        } else if (endless && wave > TOTAL_WAVES) {
+          const endlessWaves = wave - TOTAL_WAVES;
+          const bonusShards = Math.min(120, endlessWaves * 18);
+          recordRelicBlitzProgress(wave, false, false);
+          saveMatchRecord({
+            game: 'crown-hex',
+            mode: 'siege',
+            result: 'win',
+            roundReached: wave,
+            remainingHp: 0,
+            damageDealtTotal: totalDamageRef.current,
+            squadSummary,
+            winnerLabel: `Relic Blitz Endless W${wave}`,
+          });
+          grantBonusShards(bonusShards, `Endless Boss Rush W${wave}`);
+          setMatchStats((prev) => ({
+            xp: prev?.xp ?? 0,
+            shards: (prev?.shards ?? 0) + bonusShards,
+            damageDealt: totalDamageRef.current,
+          }));
+          setRewardBanner(`Endless Bonus: +${bonusShards} Shards · Best Wave ${wave}`);
         }
         setPhase('FINISH');
       } else {
@@ -571,12 +750,13 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
           {phase !== 'SETUP' && (
             <div className="flex items-center gap-3 text-xs font-mono tabular-nums">
               <span className="text-[#F5B742] font-bold">
-                Wave {wave}/{TOTAL_WAVES}
+                {endless ? `Endless Wave ${wave}` : `Wave ${wave}/${TOTAL_WAVES}`}
               </span>
               <span className="text-[#7CECC2]">Lives: {'♥'.repeat(lives)}{lives < 3 ? '·'.repeat(3 - lives) : ''}</span>
             </div>
           )}
 
+          <CosmeticPaletteButton />
           <button
             onClick={() => {
               sfx.click();
@@ -654,26 +834,35 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
           <div className="p-6 sm:p-8 flex flex-col justify-between gap-6">
             <div className="space-y-4">
               <p className="text-sm text-[#C5CEE3] leading-relaxed">
-                Start with a balanced 3-champion squad and two Base Components ready to fuse. Before each battle, pick 1 of 3 forge drafts, combine gear live on your Anvil Tray, and hover any enlarged weapon medallion to inspect full combined stats.
+                Start with a balanced 3-champion squad and two Base Components ready to fuse. Every wave follows a simple 3-step loop:
               </p>
 
-              <div className="space-y-2.5 text-xs">
-                <div className="flex items-start gap-2.5 text-[#D2D8E4]">
-                  <Hammer size={16} className="text-[#F5B742] shrink-0 mt-0.5" />
-                  <span>
-                    <strong className="text-[#F2EEE4]">Live Anvil Fusion:</strong> Click two base components together to forge high-tier weapons immediately—with full recipe previews.
-                  </span>
+              <div className="grid sm:grid-cols-3 gap-2.5 text-xs">
+                <div className="p-3 rounded-xl bg-[#141A2E]/90 border border-[#7CE8FF]/30 space-y-1">
+                  <div className="font-semibold text-[#7CE8FF]">1. Pick Wave Offer</div>
+                  <p className="text-[#C5CEE3] leading-snug">Claim parts, forged gear, hero star-ups, or Vault Relics.</p>
                 </div>
+                <div className="p-3 rounded-xl bg-[#141A2E]/90 border border-[#F5B742]/30 space-y-1">
+                  <div className="font-semibold text-[#F5B742]">2. Fuse on Anvil</div>
+                  <p className="text-[#C5CEE3] leading-snug">2 Base = Weapon · 2 Weapons = Mythic Vault Relic!</p>
+                </div>
+                <div className="p-3 rounded-xl bg-[#141A2E]/90 border border-[#36D399]/30 space-y-1">
+                  <div className="font-semibold text-[#36D399]">3. Equip &amp; Fight</div>
+                  <p className="text-[#C5CEE3] leading-snug">Click gear then click a hero (or move Tanks to Row 4).</p>
+                </div>
+              </div>
+
+              <div className="space-y-2 text-xs">
                 <div className="flex items-start gap-2.5 text-[#D2D8E4]">
                   <Sparkles size={16} className="text-[#7CE8FF] shrink-0 mt-0.5" />
                   <span>
-                    <strong className="text-[#F2EEE4]">Vault Relics &amp; Bosses:</strong> Draft rare Relics from Wave 3+ and duel the Crucible Sovereign on Wave 5.
+                    <strong className="text-[#F2EEE4]">Adding Relics:</strong> Combine 2 Forged Weapons on your Anvil, draft Relics from Wave 3+, or pull free from your <strong className="text-[#52E5B0]">Vault Relics</strong> tab.
                   </span>
                 </div>
                 <div className="flex items-start gap-2.5 text-[#D2D8E4]">
                   <Trophy size={16} className="text-[#36D399] shrink-0 mt-0.5" />
                   <span>
-                    <strong className="text-[#F2EEE4]">Account Rewards:</strong> XP, Shards, discoveries, and wins save automatically to your account.
+                    <strong className="text-[#F2EEE4]">Account Rewards:</strong> XP, Shards, discoveries, and Endless Boss Rush waves save automatically.
                   </span>
                 </div>
               </div>
@@ -757,7 +946,7 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
                       anvilTab === 'armory' ? 'bg-[#252D3F] text-[#52E5B0]' : 'text-[#9BA8C7]'
                     }`}
                   >
-                    Vault ({getArmoryItemCount(preferences.qol.armory)})
+                    Vault Relics ({getArmoryItemCount(preferences.qol.armory)})
                   </button>
                 </div>
                 {phase === 'DRAFT' && (
@@ -782,26 +971,41 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
                   />
                 ) : (
                   <>
-                    <div className="text-[10px] text-[#9BA8C7]">
-                      {selectedAnvilIdx !== null ? 'Pick 2nd component to fuse, or click hero to equip' : 'Click 2 base components to fuse'}
+                    <div className="text-[10px] text-[#C5CEE3] leading-snug">
+                      {selectedAnvilIdx !== null
+                        ? ITEMS[anvil[selectedAnvilIdx]]?.isComponent
+                          ? 'Click a glowing pair to forge a Weapon, or click any hero to equip!'
+                          : !RELIC_ITEMS.includes(anvil[selectedAnvilIdx])
+                          ? 'Click a 2nd Forged Weapon to transmute a Mythic Relic, or click a hero to equip!'
+                          : 'Vault Relic selected — click any hero (or Equip button below board)!'
+                        : 'Click 2 parts = Weapon · Click 2 weapons = Mythic Vault Relic · Click 1 gear then hero to equip'}
                     </div>
 
                     {anvil.length === 0 ? (
                       <div className="text-xs text-[#7D8BA8] py-4 text-center border border-dashed border-white/12 rounded-xl">
-                        Anvil empty — pick a draft offer, check Vault, or start combat!
+                        Anvil empty — pick a wave offer above, check Vault Relics tab, or start Wave {wave}!
                       </div>
                     ) : (
                       <div className="grid grid-cols-2 gap-2">
                         {anvil.map((itemId, idx) => {
                           const it = ITEMS[itemId];
                           const isSel = selectedAnvilIdx === idx;
-                          const canFuseWithSelected =
+                          const selectedId = selectedAnvilIdx !== null ? anvil[selectedAnvilIdx] : null;
+                          const canFuseComp =
                             selectedCompId !== null &&
                             selectedAnvilIdx !== idx &&
                             it?.isComponent &&
                             !!findRecipeResult(selectedCompId, itemId);
+                          const canTransmuteRelic =
+                            selectedId !== null &&
+                            selectedAnvilIdx !== idx &&
+                            !ITEMS[selectedId]?.isComponent &&
+                            !RELIC_ITEMS.includes(selectedId) &&
+                            !it?.isComponent &&
+                            !RELIC_ITEMS.includes(itemId);
+                          const canFuseWithSelected = canFuseComp || canTransmuteRelic;
                           const previewRes =
-                            canFuseWithSelected && selectedCompId
+                            canFuseComp && selectedCompId
                               ? findRecipeResult(selectedCompId, itemId)
                               : null;
 
@@ -812,11 +1016,13 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
                               contextLabel={
                                 previewRes
                                   ? `Click to fuse into ${ITEMS[previewRes].name}!`
+                                  : canTransmuteRelic
+                                  ? 'Click to transmute 2 Weapons into a Vault Relic!'
                                   : it.isComponent
-                                  ? 'Base Component · Fuse with another'
+                                  ? 'Base Component · Fuse or Equip'
                                   : RELIC_ITEMS.includes(itemId)
-                                  ? 'Vault Relic'
-                                  : 'Forged Weapon'
+                                  ? 'Mythic Vault Relic'
+                                  : 'Forged Weapon · Fuse 2 into a Relic'
                               }
                             >
                               <button
@@ -824,6 +1030,8 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
                                 className={`w-full p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                                   isSel
                                     ? 'card-gilded'
+                                    : canTransmuteRelic
+                                    ? 'bg-[#17283D]/90 border-[#7CE8FF] hover:bg-[#1E3552]'
                                     : canFuseWithSelected
                                     ? 'bg-[#16312E]/85 border-[#36D399] hover:bg-[#1C3D39]'
                                     : 'bg-[#141A2E] border-white/12 hover:border-[#F5B742]/60'
@@ -836,7 +1044,11 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
                                   </span>
                                 </div>
                                 <div className="text-[10px] text-[#9BA8C7] mt-1 truncate">
-                                  {previewRes ? `→ Fuse: ${ITEMS[previewRes].name}` : it.shortText}
+                                  {previewRes
+                                    ? `→ Fuse: ${ITEMS[previewRes].name}`
+                                    : canTransmuteRelic
+                                    ? '→ Forge Mythic Relic!'
+                                    : it.shortText}
                                 </div>
                               </button>
                             </ItemTooltip>
@@ -872,23 +1084,44 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
 
           {/* CENTER/RIGHT: Obsidian Forge Battle Arena */}
           <section className="lg:col-span-8 lg:h-full lg:min-h-0 min-w-0 flex flex-col gap-2">
-            <div className="relative rounded-2xl overflow-hidden border border-[#F5B742]/28 p-2.5 sm:p-3 lg:flex-1 lg:min-h-0 flex flex-col gap-1.5">
-              <img
-                src={ASSETS.relicBlitzArenaBg}
-                alt="Warm obsidian forge arena floor"
-                referrerPolicy="no-referrer"
-                className="absolute inset-0 w-full h-full object-cover opacity-75"
+            {/* 3-Step Draft Flow Strip */}
+            {phase === 'DRAFT' && (
+              <div className="panel-surface rounded-xl px-3 py-1.5 shrink-0 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className={draftedThisWave ? 'text-[#7CECC2] font-semibold' : 'text-[#F5C758] font-bold'}>
+                    1. Pick Wave Offer {draftedThisWave ? '✓' : '←'}
+                  </span>
+                  <span className={anvil.length === 0 && draftedThisWave ? 'text-[#7CECC2] font-semibold' : draftedThisWave ? 'text-[#F5C758] font-bold' : 'text-[#9BA8C7]'}>
+                    2. Fuse &amp; Equip Gear/Relics
+                  </span>
+                  <span className={draftedThisWave ? 'text-[#FFF4DC] font-semibold' : 'text-[#9BA8C7]'}>
+                    3. Click Fight Wave {wave}
+                  </span>
+                </div>
+                <span className="text-[10px] text-[#9BA8C7]">
+                  Next guaranteed Relic draft: Wave {Math.max(3, Math.ceil(wave / 3) * 3)}
+                </span>
+              </div>
+            )}
+
+            <div className={`relative rounded-2xl overflow-hidden border border-[#F5B742]/28 p-2.5 sm:p-3 lg:flex-1 lg:min-h-0 flex flex-col gap-1.5 ${boardTheme.frameClass}`}>
+              <BoardThemeBackdrop
+                themeId={boardTheme.id}
+                defaultBgUrl={ASSETS.relicBlitzArenaBg}
+                defaultAlt="Warm obsidian forge arena floor"
+                overlayClassName="bg-gradient-to-b from-[#101318]/62 via-[#101318]/32 to-[#101318]/72"
               />
-              <div className="absolute inset-0 bg-gradient-to-b from-[#101318]/62 via-[#101318]/32 to-[#101318]/72" />
 
               <div className="relative z-10 flex items-center justify-between text-xs shrink-0 px-1">
-                <span className="font-bold text-[#F5B742]">{WAVE_TITLES[wave - 1]}</span>
+                <span className="font-bold text-[#F5B742]">
+                  {WAVE_TITLES[wave - 1] ?? `Wave ${wave} · Endless Boss Rush`}
+                </span>
                 <span className="font-mono text-[#D2D8E4]">
                   {phase === 'COMBAT' && combatSnap
                     ? `${combatSnap.elapsed.toFixed(1)}s · ▲${combatSnap.survivingA} vs ▼${combatSnap.survivingB}`
                     : selectedAnvilIdx !== null
-                    ? 'Click any allied hero to equip / auto-forge'
-                    : 'Hover any unit or weapon medallion to inspect'}
+                    ? `Click any ally hero to equip ${ITEMS[anvil[selectedAnvilIdx]]?.name ?? 'item'}`
+                    : 'Click a hero to inspect/unequip · Click empty green tile to move'}
                 </span>
               </div>
 
@@ -917,18 +1150,32 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
                     <div
                       key={idx}
                       onClick={() => {
-                        if (phase === 'DRAFT' && allyPrep) equipOnHero(allyPrep.uid);
+                        if (phase !== 'DRAFT' || !isPlayerSide) return;
+                        if (allyPrep) {
+                          equipOnHero(allyPrep.uid);
+                        } else if (selectedAnvilIdx === null && selectedHeroUid) {
+                          moveHeroToTile(row, col);
+                        }
                       }}
                       className={`relative rounded-xl border flex items-center justify-center transition-all ${
                         isPlayerSide
                           ? allyPrep && selectedAnvilIdx !== null
                             ? 'bg-[#36D399]/22 border-[#36D399] cursor-pointer hover:bg-[#36D399]/32'
                             : allyPrep && selectedHeroUid === allyPrep.uid
-                            ? 'bg-[#F5B742]/24 border-[#F5B742]'
-                            : 'bg-[#121C32]/72 border-[#566C9E]/30'
+                            ? 'bg-[#F5B742]/24 border-[#F5B742] cursor-pointer'
+                            : allyPrep
+                            ? `bg-[#121C32]/72 border-[#566C9E]/45 cursor-pointer hover:border-[#F5B742]/60 ${boardTheme.allyTileClass}`
+                            : phase === 'DRAFT' && selectedAnvilIdx === null && selectedHeroUid
+                            ? `bg-[#122629]/60 border-[#36D399]/25 hover:border-[#36D399]/70 cursor-pointer ${boardTheme.allyTileClass}`
+                            : `bg-[#121C32]/72 border-[#566C9E]/30 ${boardTheme.allyTileClass}`
                           : 'bg-[#251520]/65 border-[#9E4554]/30'
                       }`}
                     >
+                      {phase === 'DRAFT' && col === 0 && !allyPrep && !enemyPrep && (row === 3 || row === 5) && (
+                        <span className="pointer-events-none absolute top-1 left-1.5 text-[8px] font-medium text-[#9BA8C7]/75">
+                          {row === 3 ? 'Front' : 'Back'}
+                        </span>
+                      )}
                       {combatUnit && (
                         <CrownHexLoadoutTooltip
                           defId={combatUnit.defId}
@@ -949,7 +1196,12 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
                                 }}
                               />
                             </div>
-                            <UnitEmblem id={combatUnit.defId} accent={combatUnit.accent} size={26} />
+                            <ChampionPedestal
+                              sealId={equippedCosmetics?.pedestalSeal}
+                              active={combatUnit.team === 'a'}
+                            >
+                              <UnitEmblem id={combatUnit.defId} accent={combatUnit.accent} size={26} />
+                            </ChampionPedestal>
                             <div className="flex items-center justify-center gap-0.5 min-h-[18px]">
                               {combatUnit.items.map((it, i) => (
                                 <span
@@ -975,11 +1227,13 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
                             <span className="text-[9px] font-mono font-bold text-[#F5B742] leading-none">
                               {'★'.repeat(allyPrep.star)}
                             </span>
-                            <UnitEmblem
-                              id={allyPrep.defId}
-                              accent={CHAMP_BY_ID[allyPrep.defId]?.accent}
-                              size={26}
-                            />
+                            <ChampionPedestal sealId={equippedCosmetics?.pedestalSeal}>
+                              <UnitEmblem
+                                id={allyPrep.defId}
+                                accent={CHAMP_BY_ID[allyPrep.defId]?.accent}
+                                size={26}
+                              />
+                            </ChampionPedestal>
                             <div className="flex items-center justify-center gap-0.5 min-h-[18px]">
                               {allyPrep.items.map((it, i) => {
                                 const isForged = !ITEMS[it]?.isComponent;
@@ -1048,6 +1302,63 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
               </div>
             </div>
 
+            {/* Selected Hero Loadout & Quick-Equip / Unequip Bar during Draft */}
+            {phase === 'DRAFT' && (() => {
+              const selHero = squad.find((u) => u.uid === selectedHeroUid) ?? squad[0];
+              if (!selHero) return null;
+              const def = CHAMP_BY_ID[selHero.defId];
+              const auth = computeAuthoritativeUnitStats(selHero.defId, selHero.star, selHero.items, traitsA, []);
+              const selectedGearId = selectedAnvilIdx !== null ? anvil[selectedAnvilIdx] : null;
+              return (
+                <div className="panel-surface rounded-xl px-3 py-2 shrink-0 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <UnitEmblem id={selHero.defId} accent={def?.accent} size={28} />
+                    <div className="min-w-0">
+                      <div className="font-semibold text-[#FFF4DC] flex items-center gap-1.5">
+                        <span>{def?.name}</span>
+                        <span className="font-mono text-[#F5C758] text-[10px]">{'★'.repeat(selHero.star)}</span>
+                        <span className="text-[10px] font-mono text-[#9BA8C7] tabular-nums">
+                          HP {auth.maxHp} · ATK {auth.ad}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                        {selHero.items.length === 0 ? (
+                          <span className="text-[10px] text-[#9BA8C7]">No gear equipped yet (0/4)</span>
+                        ) : (
+                          selHero.items.map((itId, eqIdx) => (
+                            <span
+                              key={`${itId}_${eqIdx}`}
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#0B0E1A]/85 border border-white/15 text-[10px] text-[#ECE8DF]"
+                            >
+                              <ItemIcon id={itId} size={11} color={ITEMS[itId]?.color ?? '#F5B742'} />
+                              <span>{ITEMS[itId]?.name}</span>
+                              <button
+                                type="button"
+                                onClick={() => unequipFromHero(selHero.uid, eqIdx)}
+                                title={`Unequip ${ITEMS[itId]?.name} back to Anvil`}
+                                className="text-[#9BA8C7] hover:text-[#FFA8A4] cursor-pointer ml-0.5"
+                              >
+                                <X size={10} />
+                              </button>
+                            </span>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  {selectedGearId && selHero.items.length < 4 && (
+                    <button
+                      type="button"
+                      onClick={() => equipOnHero(selHero.uid)}
+                      className="px-3 py-1.5 rounded-lg bg-[#36D399]/18 hover:bg-[#36D399]/30 border border-[#36D399]/60 text-[11px] font-semibold text-[#7CECC2] cursor-pointer whitespace-nowrap"
+                    >
+                      Equip {ITEMS[selectedGearId]?.name} →
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
+
             {/* Readable Battle Log during Combat */}
             {phase === 'COMBAT' && combatSnap && (
               <div className="panel-surface rounded-xl p-2.5 shrink-0 max-h-28 overflow-y-auto space-y-1 font-mono text-[11px]">
@@ -1064,25 +1375,67 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
 
       {/* WAVE RESULT OVERLAY */}
       {phase === 'WAVE_RESULT' && (
-        <div className="fixed inset-0 z-50 overlay-scrim flex items-center justify-center p-4">
-          <div className="modal-frame rounded-2xl p-6 max-w-md w-full space-y-4 text-center anim-toast-in">
+        <div className="fixed inset-0 z-50 overlay-scrim flex items-center justify-center p-4 overflow-y-auto">
+          <div className="modal-frame rounded-2xl p-6 max-w-lg w-full space-y-4 text-center anim-toast-in">
+            {lastOutcome === 'win' && (
+              <VictoryStampBanner
+                stampId={equippedCosmetics?.victoryStamp}
+                size={!endless && wave >= TOTAL_WAVES ? 'md' : 'sm'}
+                animateKey={`rb_w_${wave}`}
+                labelOverride={!endless && wave >= TOTAL_WAVES ? 'CRUCIBLE CLEARED' : `WAVE ${wave} CLEARED`}
+              />
+            )}
             <h2
               className="font-display text-3xl font-bold"
               style={{ color: lastOutcome === 'win' ? '#52E5B0' : '#FF8A8A' }}
             >
-              {lastOutcome === 'win' ? `Wave ${wave} Cleared!` : 'Wave Defeated'}
+              {lastOutcome === 'win'
+                ? !endless && wave >= TOTAL_WAVES
+                  ? 'Crucible Cleared!'
+                  : `Wave ${wave} Cleared!`
+                : 'Wave Defeated'}
             </h2>
             <p className="text-xs text-[#C5CEE3]">
               {lastOutcome === 'win'
-                ? 'Choose another Forge Draft offer and upgrade your weapons for the next guardian.'
+                ? !endless && wave >= TOTAL_WAVES
+                  ? 'Rewards saved! Finish here or push into Endless Boss Rush (guaranteed Vault Relic every 3rd wave).'
+                  : (wave + 1) % 3 === 0
+                  ? 'Next wave offers a guaranteed Mythic Vault Relic draft!'
+                  : 'Choose another Forge Draft offer and upgrade your weapons for the next guardian.'
                 : `You lost 1 life (${lives} remaining). Draft a stronger weapon and try Wave ${wave} again!`}
             </p>
-            <button
-              onClick={advanceNextWave}
-              className="w-full py-2.5 px-4 rounded-xl retro-cta text-sm font-semibold cursor-pointer"
-            >
-              {lastOutcome === 'win' ? `Continue to Wave ${wave + 1}` : `Retry Wave ${wave}`}
-            </button>
+            {combatSnap && combatSnap.winner !== null && (
+              <div className="text-left">
+                <BattleRecapCard
+                  snapshot={combatSnap}
+                  roundLabel={endless ? `Endless Wave ${wave}` : `Wave ${wave}`}
+                />
+              </div>
+            )}
+            {!endless && wave >= TOTAL_WAVES && lastOutcome === 'win' ? (
+              <div className="flex flex-col sm:flex-row items-center gap-2.5">
+                <button
+                  onClick={enterEndlessMode}
+                  className="flex-1 w-full py-2.5 px-4 rounded-xl retro-cta text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Flame size={15} />
+                  Continue Endless
+                </button>
+                <button
+                  onClick={() => setPhase('FINISH')}
+                  className="flex-1 w-full py-2.5 px-4 rounded-xl bg-[#141A2E] border border-white/15 hover:border-[#F5B742]/60 text-sm font-semibold text-[#F2EEE4] cursor-pointer"
+                >
+                  Claim &amp; Finish
+                </button>
+              </div>
+            ) : (
+              <button
+                onClick={advanceNextWave}
+                className="w-full py-2.5 px-4 rounded-xl retro-cta text-sm font-semibold cursor-pointer"
+              >
+                {lastOutcome === 'win' ? `Continue to Wave ${wave + 1}` : `Retry Wave ${wave}`}
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -1091,12 +1444,21 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
       {phase === 'FINISH' && (
         <div className="fixed inset-0 z-50 overlay-scrim flex items-center justify-center p-4 overflow-y-auto">
           <div className="modal-frame rounded-2xl p-6 max-w-lg w-full space-y-4 text-center anim-toast-in">
-            <img
-              src={ASSETS.crestRelic}
-              alt="Relic Blitz finish crest"
-              referrerPolicy="no-referrer"
-              className="w-14 h-14 rounded-2xl mx-auto border border-[#F5B742]/60 object-cover"
-            />
+            {lastOutcome === 'win' ? (
+              <VictoryStampBanner
+                stampId={equippedCosmetics?.victoryStamp}
+                size="md"
+                animateKey={`rb_fin_${wave}`}
+                labelOverride="CRUCIBLE SOVEREIGN"
+              />
+            ) : (
+              <img
+                src={ASSETS.crestRelic}
+                alt="Relic Blitz finish crest"
+                referrerPolicy="no-referrer"
+                className="w-14 h-14 rounded-2xl mx-auto border border-[#F5B742]/60 object-cover"
+              />
+            )}
             <h2 className="font-display text-3xl font-bold text-[#F2EEE4]">
               {lastOutcome === 'win' ? 'Crucible Cleared!' : `Ended at Wave ${wave}`}
             </h2>

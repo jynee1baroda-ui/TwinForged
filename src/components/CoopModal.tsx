@@ -4,6 +4,7 @@ import {
   Cloud,
   Copy,
   Download,
+  Link2,
   RefreshCw,
   Shield,
   Swords,
@@ -17,6 +18,7 @@ import {
   CloudCoopRoomSummary,
   deleteCoopRoomFromCloud,
   listMySavedCoopRooms,
+  loadCoopRoomFromCloud,
 } from '../lib/coopPersistence';
 import { sfx } from '../lib/audio';
 import {
@@ -41,6 +43,7 @@ interface ServerRoomSnapshot {
   game: 'crown-hex' | 'banner-clash';
   squadAuthor: string | null;
   guestSquadAuthor: string | null;
+  isLive2v2?: boolean;
 }
 
 interface CoopModalProps {
@@ -176,7 +179,7 @@ export const CoopModal: React.FC<CoopModalProps> = ({
           }
           return;
         }
-        // Saved code isn't on the server yet (or expired) — auto-register a real live room now.
+        // Saved code isn't on the server yet (or expired) — auto-register preserving code if valid.
         const resp = await fetch('/api/rooms', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -184,6 +187,7 @@ export const CoopModal: React.FC<CoopModalProps> = ({
             game: room.game,
             partnerMode: room.partnerMode,
             hostName: room.hostName,
+            preferredCode: room.roomCode,
           }),
         });
         if (!active) return;
@@ -209,17 +213,46 @@ export const CoopModal: React.FC<CoopModalProps> = ({
     sfx.click();
     setBusy(true);
     try {
-      const resp = await fetch(`/api/rooms/${encodeURIComponent(room.roomCode)}`);
-      if (!resp.ok) throw new Error('not_found');
-      const data = (await resp.json()) as ServerRoomSnapshot;
-      setServerRoom(data);
-      setApiStatus('live');
-      flashFeedback(
-        'ok',
-        data.guestName
-          ? `Connected: ${data.hostName} & ${data.guestName}.`
-          : `Room ${data.code} is live — waiting for a friend to join.`
-      );
+      const [resp, cloudRoom] = await Promise.all([
+        fetch(`/api/rooms/${encodeURIComponent(room.roomCode)}`).catch(() => null),
+        loadCoopRoomFromCloud(room.roomCode).catch(() => null),
+      ]);
+      if (resp && resp.ok) {
+        const data = (await resp.json()) as ServerRoomSnapshot;
+        setServerRoom({
+          ...data,
+          guestName: data.guestName || cloudRoom?.guestName || null,
+        });
+        setApiStatus('live');
+        const guest = data.guestName || cloudRoom?.guestName;
+        flashFeedback(
+          'ok',
+          guest
+            ? `Connected: ${data.hostName} & ${guest}.`
+            : `Room ${data.code} is live — waiting for a friend to join.`
+        );
+        return;
+      }
+      if (cloudRoom) {
+        setServerRoom({
+          code: cloudRoom.roomCode,
+          hostName: cloudRoom.hostName,
+          guestName: cloudRoom.guestName || null,
+          game: 'crown-hex',
+          squadAuthor: null,
+          guestSquadAuthor: null,
+          isLive2v2: true,
+        });
+        setApiStatus('live');
+        flashFeedback(
+          'ok',
+          cloudRoom.guestName
+            ? `Cloud Live: ${cloudRoom.hostName} & ${cloudRoom.guestName}.`
+            : `Room ${cloudRoom.roomCode} is Cloud Live — waiting for a friend.`
+        );
+        return;
+      }
+      throw new Error('not_found');
     } catch {
       flashFeedback('err', `Room ${room.roomCode} expired or wasn't found. Tap New Code to create one.`);
     } finally {
@@ -231,12 +264,49 @@ export const CoopModal: React.FC<CoopModalProps> = ({
     const cleaned = joinCodeInput.trim().toUpperCase();
     if (!isValidRoomCode(cleaned)) {
       sfx.error();
-      flashFeedback('err', 'Enter a valid code like TF-4K9A7M2Q.');
+      flashFeedback('err', 'Enter your friend’s Room Code first (like TF-4K9A7M2Q).');
       return;
     }
     sfx.click();
     setBusy(true);
     try {
+      // Check both live server room & cross-link Firestore room so Dev and Shared links seamlessly find each other
+      const [apiResp, cloudRoom] = await Promise.all([
+        fetch(`/api/rooms/${encodeURIComponent(cleaned)}`).catch(() => null),
+        loadCoopRoomFromCloud(cleaned).catch(() => null),
+      ]);
+      const apiData =
+        apiResp && apiResp.ok ? ((await apiResp.json().catch(() => null)) as ServerRoomSnapshot | null) : null;
+
+      // Primary flow from Lobby: launch straight into Live 2v2 Double Board if room is live on WS or Cloud
+      if (onLaunchLiveCoop && (apiData?.isLive2v2 || cloudRoom)) {
+        sfx.buy();
+        onLaunchLiveCoop({
+          kind: 'join',
+          code: cleaned,
+          name: sanitizeDisplayName(room.hostName, 'Friend'),
+        });
+        onClose();
+        return;
+      }
+
+      // Host created code in CoopModal but hasn't entered Host Live 2v2 arena yet
+      if (onLaunchLiveCoop && apiData && !apiData.isLive2v2 && !cloudRoom) {
+        if (room.partnerMode === 'online-pending') {
+          // Allow Squad-Swap HTTP join if user explicitly chose Swap Friend Squad
+        } else {
+          sfx.buy();
+          // Try live launch — CoopDoubleBoardGame will check live WS & Cloud cleanly
+          onLaunchLiveCoop({
+            kind: 'join',
+            code: cleaned,
+            name: sanitizeDisplayName(room.hostName, 'Friend'),
+          });
+          onClose();
+          return;
+        }
+      }
+
       const resp = await fetch(`/api/rooms/${encodeURIComponent(cleaned)}/join`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -244,14 +314,25 @@ export const CoopModal: React.FC<CoopModalProps> = ({
       });
       if (!resp.ok) {
         const body = (await resp.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error || 'Room not found or expired.');
+        throw new Error(body.error || `Room ${cleaned} not found or expired.`);
       }
       const data = (await resp.json()) as {
         code: string;
         hostName: string;
         guestName: string;
         game: 'crown-hex' | 'banner-clash';
+        isLive2v2?: boolean;
       };
+      if (onLaunchLiveCoop && data.isLive2v2) {
+        sfx.buy();
+        onLaunchLiveCoop({
+          kind: 'join',
+          code: data.code,
+          name: sanitizeDisplayName(room.hostName, 'Friend'),
+        });
+        onClose();
+        return;
+      }
       const snapResp = await fetch(`/api/rooms/${encodeURIComponent(data.code)}`);
       if (snapResp.ok) {
         setServerRoom((await snapResp.json()) as ServerRoomSnapshot);
@@ -279,7 +360,7 @@ export const CoopModal: React.FC<CoopModalProps> = ({
       flashFeedback(
         'err',
         err instanceof Error
-          ? `${err.message} Ask your friend to open Co-op & Friends on the same link and share their live code.`
+          ? `${err.message} Ask your friend to click "Host Live 2v2" first and share their code or Invite Link.`
           : 'Could not join that room. Double-check the code and try again.'
       );
     } finally {
@@ -492,27 +573,14 @@ export const CoopModal: React.FC<CoopModalProps> = ({
                       <Swords size={14} />
                       Host Live 2v2 ({room.roomCode})
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const target = joinCodeInput.trim().toUpperCase();
-                        if (!isValidRoomCode(target)) {
-                          sfx.error();
-                          flashFeedback('err', 'Type your friend’s room code in the Join box below first.');
-                          return;
-                        }
-                        sfx.buy();
-                        onLaunchLiveCoop({
-                          kind: 'join',
-                          code: target,
-                          name: sanitizeDisplayName(room.hostName, 'Friend'),
-                        });
-                        onClose();
-                      }}
-                      className="py-2.5 px-4 rounded-xl bg-[#5BA4F5]/18 hover:bg-[#5BA4F5]/28 border border-[#5BA4F5]/50 font-semibold text-xs text-[#9ED0FF] cursor-pointer"
-                    >
-                      Join Live 2v2
-                    </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleJoinRoom()}
+                        className="py-2.5 px-4 rounded-xl bg-[#5BA4F5]/18 hover:bg-[#5BA4F5]/28 border border-[#5BA4F5]/50 font-semibold text-xs text-[#9ED0FF] cursor-pointer disabled:opacity-45"
+                      >
+                        Join Live 2v2
+                      </button>
                   </div>
 
                   {/* Cloud-saved active rooms */}
@@ -622,6 +690,19 @@ export const CoopModal: React.FC<CoopModalProps> = ({
                       </button>
                       <button
                         type="button"
+                        onClick={() =>
+                          copyText(
+                            `${window.location.origin}${window.location.pathname}?room=${room.roomCode}`,
+                            'Invite Link'
+                          )
+                        }
+                        className="p-1.5 rounded-lg bg-[#5BA4F5]/14 hover:bg-[#5BA4F5]/24 border border-[#5BA4F5]/35 text-[#9ED0FF] cursor-pointer"
+                        title="Copy one-click Invite Link"
+                      >
+                        {copiedCode === 'Invite Link' ? <Check size={14} className="text-[#36D399]" /> : <Link2 size={14} />}
+                      </button>
+                      <button
+                        type="button"
                         disabled={busy}
                         onClick={() => createLiveRoom(room.game, room.partnerMode, room.hostName, true)}
                         className="p-1.5 rounded-lg bg-[#1D2542] hover:bg-[#273259] border border-white/10 text-[#F2EEE4] cursor-pointer disabled:opacity-45"
@@ -693,17 +774,17 @@ export const CoopModal: React.FC<CoopModalProps> = ({
                       <input
                         value={joinCodeInput}
                         onChange={(e) => setJoinCodeInput(e.target.value)}
-                        onKeyDown={(e) => e.key === 'Enter' && handleJoinRoom()}
+                        onKeyDown={(e) => e.key === 'Enter' && void handleJoinRoom()}
                         placeholder="TF-XXXXXXXX"
                         className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#0B0E1A] border border-white/12 text-xs font-mono text-[#F2EEE4] placeholder:text-[#5F6E8E]"
                       />
                       <button
                         type="button"
                         disabled={busy}
-                        onClick={handleJoinRoom}
-                        className="px-3 py-1.5 rounded-lg bg-[#1D2542] hover:bg-[#273259] border border-white/12 text-xs font-semibold text-[#F2EEE4] cursor-pointer whitespace-nowrap disabled:opacity-45"
+                        onClick={() => void handleJoinRoom()}
+                        className="px-3 py-1.5 rounded-lg bg-[#5BA4F5]/20 hover:bg-[#5BA4F5]/32 border border-[#5BA4F5]/45 text-xs font-semibold text-[#9ED0FF] cursor-pointer whitespace-nowrap disabled:opacity-45"
                       >
-                        Join
+                        {onLaunchLiveCoop ? 'Join 2v2' : 'Join'}
                       </button>
                     </div>
                   </div>
@@ -785,7 +866,7 @@ export const CoopModal: React.FC<CoopModalProps> = ({
               )}
 
               <p className="text-[11px] text-center text-[#7D8BA8]">
-                For live 2v2 double-board co-op, open the same app link on both devices and enter the same Room Code.
+                To play live 2v2 against 2 AI armies: host taps <strong className="text-[#F5B742]">Host Live 2v2</strong> first, then friend enters the Room Code (or Invite Link) and clicks <strong className="text-[#9ED0FF]">Join 2v2</strong>. Works across different app links too!
               </p>
             </>
           )}

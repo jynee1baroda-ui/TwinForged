@@ -188,12 +188,14 @@ export function useCoopSocket({ sessionId, initialAction, onGiftReceived }: UseC
     return () => window.clearInterval(id);
   }, []);
 
+  const clearError = useCallback(() => setError(null), []);
+
   return {
     status,
     roomState,
     yourSlot,
     error,
-    clearError: () => setError(null),
+    clearError,
     send,
   };
 }

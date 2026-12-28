@@ -1,0 +1,11 @@
+import firebaseRulesPlugin from '@firebase/eslint-plugin-security-rules';
+
+export default [
+  {
+    ignores: ['dist/**/*', 'node_modules/**/*', 'src/**/*', 'server/**/*', 'scripts/**/*', 'server.ts'],
+  },
+  {
+    ...firebaseRulesPlugin.configs['flat/recommended'],
+    files: ['firestore.rules'],
+  },
+];

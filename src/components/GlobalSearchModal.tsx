@@ -12,10 +12,12 @@ export type QuickDestination =
   | 'banner-clash'
   | 'relic-blitz'
   | 'progression'
+  | 'armory'
   | 'workshop'
   | 'codex'
   | 'records'
-  | 'balance-qa'
+  | 'community'
+  | 'daily-run'
   | 'accessibility'
   | 'guide'
   | 'saves';
@@ -48,12 +50,14 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ onNavigate
       { id: 'nav_ch', kind: 'Arena', title: 'Crown Hex (6×6 Grid)', subtitle: 'Tactical auto battler, Boss Siege & AI Ladder', dest: 'crown-hex' },
       { id: 'nav_ladder', kind: 'Mode', title: 'AI Ladder (Crown Hex)', subtitle: '6 distinct AI Archetype encounters & Formation Lab', dest: 'crown-hex' },
       { id: 'nav_bc', kind: 'Arena', title: 'Banner Clash (5-Slot Line)', subtitle: 'Horizontal squad auto battler & Gauntlet', dest: 'banner-clash' },
-      { id: 'nav_rb', kind: 'New Mode', title: 'Relic Blitz (Forge-Draft)', subtitle: 'Fast 5-wave anvil fusion & boss crucible', dest: 'relic-blitz' },
-      { id: 'nav_prog', kind: 'Hub', title: 'Strategic Challenges & Collection', subtitle: 'Daily/weekly challenges, achievements, loadout presets & Forge', dest: 'progression' },
-      { id: 'nav_workshop', kind: 'Sandbox', title: 'Build Workshop (Zero-Cost Simulator)', subtitle: 'Test custom ★1–★3 teams, equip Relics free & simulate AI Archetypes', dest: 'workshop' },
+      { id: 'nav_rb', kind: 'Arena', title: 'Relic Blitz (Forge-Draft)', subtitle: 'Fast 5-wave anvil fusion & Endless Boss Rush', dest: 'relic-blitz' },
+      { id: 'nav_daily', kind: 'Daily', title: 'Today’s Daily Challenge', subtitle: 'Rotating daily modifier with bonus Shard bounty', dest: 'daily-run' },
+      { id: 'nav_comm', kind: 'Community', title: 'Leaderboards & Shared Builds', subtitle: 'Friend rankings, exported squad codes & upvoting', dest: 'community' },
+      { id: 'nav_prog', kind: 'Hub', title: 'Forge, Quests & Pantry', subtitle: 'Daily/weekly challenges, achievements, provisions & Forge', dest: 'progression' },
+      { id: 'nav_armory', kind: 'Cosmetics', title: 'Shard Cosmetic Armory', subtitle: 'Spend Shards for Board Themes, Champion Pedestal Seals & Victory Stamps', dest: 'armory' },
+      { id: 'nav_workshop', kind: 'Sandbox', title: 'Build Workshop (Zero-Cost Simulator)', subtitle: 'Test custom ★1–★5 teams, equip Relics free & simulate AI Archetypes', dest: 'workshop' },
       { id: 'nav_codex', kind: 'Encyclopedia', title: 'AI Archetypes & Unit Mastery', subtitle: 'Behavior profiles, Mastery tiers, heroes, items & traits', dest: 'codex' },
       { id: 'nav_rec', kind: 'Profile', title: 'Commander Profile & Lifetime Stats', subtitle: 'Titles, privacy toggle, win rates, favorite units & replays', dest: 'records' },
-      { id: 'nav_qa', kind: 'Diagnostics', title: 'Balance Telemetry & 12-Item QA Checklist', subtitle: 'Automated parity diagnostics, simulation matrix & playtest stats', dest: 'balance-qa' },
       { id: 'nav_acc', kind: 'Settings', title: 'Accessibility & Comfort', subtitle: 'Colorblind modes, text size, audio captions, keybinds', dest: 'accessibility' },
       { id: 'nav_guide', kind: 'Help', title: 'New Player Guide', subtitle: 'Placement tutorial & combat log guide', dest: 'guide' },
       { id: 'nav_saves', kind: 'Saves', title: 'Save & Load Vault', subtitle: 'Manage unlimited cloud & local save slots', dest: 'saves' },

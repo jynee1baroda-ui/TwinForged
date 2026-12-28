@@ -1,3 +1,11 @@
+import {
+  DEFAULT_EQUIPPED_COSMETICS,
+  EquippedCosmetics,
+  STARTER_COSMETIC_IDS,
+  normalizeEquippedCosmetics,
+  normalizeUnlockedCosmetics,
+} from './cosmetics';
+
 export type ColorMode =
   | 'default'
   | 'deuteranopia'
@@ -102,6 +110,7 @@ export interface QolCollections {
   favoriteRecipes: string[];
   presets: EquipmentPresetSummary[];
   armory: Record<string, number>;
+  pantry: Record<string, number>;
   targetItemId: string | null;
   forgeHistory: ForgeHistoryEntry[];
   unitMastery: Record<
@@ -134,6 +143,8 @@ export interface QolCollections {
   claimedChallenges: string[];
   challengeCounters: Record<string, number>;
   activeTitle: string | null;
+  unlockedCosmetics: string[];
+  equippedCosmetics: EquippedCosmetics;
 }
 
 /**
@@ -236,19 +247,21 @@ export const DEFAULT_PREFERENCES: PlayerPreferences = {
       blade: 3,
       mail: 3,
       bow: 2,
-      wand: 2,
-      honey: 3,
-      garlic: 3,
-      meat: 2,
-      chili: 2,
-      melon: 2,
-      pike: 2,
-      health_potion: 4,
-      iron_shield: 3,
+      rod: 2,
+      aegis: 2,
       sunblade: 1,
       titan_plate: 1,
-      bloodthirst: 1,
+      lifedrinker: 1,
       starlight_lance: 1,
+    },
+    pantry: {
+      honey: 2,
+      garlic: 2,
+      meat: 2,
+      chili: 1,
+      melon: 1,
+      war_horn: 1,
+      iron_pike: 1,
     },
     targetItemId: null,
     forgeHistory: [],
@@ -265,6 +278,8 @@ export const DEFAULT_PREFERENCES: PlayerPreferences = {
     claimedChallenges: [],
     challengeCounters: {},
     activeTitle: null,
+    unlockedCosmetics: [...STARTER_COSMETIC_IDS],
+    equippedCosmetics: { ...DEFAULT_EQUIPPED_COSMETICS },
   },
 };
 
@@ -478,12 +493,53 @@ export function normalizePreferences(raw: unknown): PlayerPreferences {
         : [],
       armory: (() => {
         const out: Record<string, number> = {};
+        const legacyAliases: Record<string, string> = {
+          wand: 'rod',
+          bloodthirst: 'lifedrinker',
+        };
+        const legacyDropped = new Set(['health_potion', 'iron_shield']);
         if (rq.armory && typeof rq.armory === 'object') {
-          for (const [k, v] of Object.entries(rq.armory)) {
-            if (typeof k === 'string' && typeof v === 'number' && Number.isFinite(v) && v > 0) {
-              out[k.slice(0, 32)] = Math.min(99, Math.floor(v));
+          for (const [rawKey, v] of Object.entries(rq.armory)) {
+            if (typeof rawKey !== 'string' || typeof v !== 'number' || !Number.isFinite(v) || v <= 0) continue;
+            if (legacyDropped.has(rawKey)) continue;
+            const mapped = (legacyAliases[rawKey] ?? rawKey).slice(0, 32);
+            out[mapped] = Math.min(99, (out[mapped] ?? 0) + Math.floor(v));
+          }
+        }
+        return out;
+      })(),
+      pantry: (() => {
+        const out: Record<string, number> = {};
+        const validFoods = new Set([
+          'apple',
+          'honey',
+          'garlic',
+          'meat',
+          'pear',
+          'chili',
+          'melon',
+          'biscuit',
+          'tonic',
+          'war_horn',
+          'iron_pike',
+          'elixir',
+        ]);
+        const rawPantry = (rq as { pantry?: unknown }).pantry;
+        if (rawPantry && typeof rawPantry === 'object') {
+          for (const [k, v] of Object.entries(rawPantry as Record<string, unknown>)) {
+            if (validFoods.has(k) && typeof v === 'number' && Number.isFinite(v) && v > 0) {
+              out[k] = Math.min(99, Math.floor(v));
             }
           }
+        } else {
+          // Seed starter provisions once for existing profiles missing the pantry field
+          out.honey = 2;
+          out.garlic = 2;
+          out.meat = 2;
+          out.chili = 1;
+          out.melon = 1;
+          out.war_horn = 1;
+          out.iron_pike = 1;
         }
         return out;
       })(),
@@ -595,6 +651,13 @@ export function normalizePreferences(raw: unknown): PlayerPreferences {
         return out;
       })(),
       activeTitle: typeof rq.activeTitle === 'string' ? rq.activeTitle.slice(0, 40) : null,
+      unlockedCosmetics: (() => {
+        return normalizeUnlockedCosmetics(rq.unlockedCosmetics);
+      })(),
+      equippedCosmetics: normalizeEquippedCosmetics(
+        rq.equippedCosmetics,
+        normalizeUnlockedCosmetics(rq.unlockedCosmetics)
+      ),
     },
   };
 }
@@ -646,6 +709,11 @@ export function resetPreferencesToDefault(preserveOnboarding = true): PlayerPref
   const next = normalizePreferences({
     ...DEFAULT_PREFERENCES,
     onboardingDone: preserveOnboarding ? cur.onboardingDone : false,
+    qol: {
+      ...DEFAULT_PREFERENCES.qol,
+      unlockedCosmetics: cur.qol.unlockedCosmetics,
+      equippedCosmetics: cur.qol.equippedCosmetics,
+    },
   });
   try {
     localStorage.setItem(PREFS_KEY, JSON.stringify(next));

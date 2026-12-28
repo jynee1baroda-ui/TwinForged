@@ -3,6 +3,7 @@ import {
   Cloud,
   CloudOff,
   Eye,
+  Flame,
   HelpCircle,
   Loader2,
   Search,
@@ -14,16 +15,20 @@ import { AuthGateScreen } from './components/AuthGateScreen';
 import { CaptionOverlay } from './components/CaptionOverlay';
 import { CoopModal } from './components/CoopModal';
 import { GlobalSearchModal, QuickDestination } from './components/GlobalSearchModal';
-import { IntroSplashModal } from './components/IntroSplashModal';
 import { LobbyView } from './components/LobbyView';
 import { OnboardingModal } from './components/OnboardingModal';
 import { SafetyModal } from './components/SafetyModal';
 import { SaveLoadModal } from './components/SaveLoadModal';
+import { StartArenaId, StartScreen } from './components/StartScreen';
 import { usePlayer } from './context/PlayerContext';
 import type { CoopLaunchConfig } from './games/crownHex/CoopDoubleBoardGame';
 import { ASSETS } from './lib/assets';
 import { sfx } from './lib/audio';
 import { CoopPartnerMode } from './lib/coop';
+import { DailyChallengeInfo, getTodayDailyChallenge } from './lib/dailyChallenge';
+import { CloudCoopRoomSummary } from './lib/coopPersistence';
+import { STRATEGIC_CHALLENGES } from './lib/packageSystems';
+import { LEVEL_MILESTONES, QUESTS, getQuestMetricValue } from './lib/progression';
 
 const CrownHexGame = lazy(() =>
   import('./games/crownHex/CrownHexGame').then((m) => ({ default: m.CrownHexGame }))
@@ -77,13 +82,17 @@ export default function App() {
     preferences,
     updatePreferences,
     sync,
+    retryCloudSync,
     statusBanner,
     clearStatusBanner,
     signIn,
+    signOut,
   } = usePlayer();
 
+  const [entryStage, setEntryStage] = useState<'start' | 'login' | 'game'>('start');
   const [view, setView] = useState<View>('lobby');
   const [autoStartMode, setAutoStartMode] = useState<'solo' | 'versus' | 'siege' | 'gauntlet' | 'ladder' | null>(null);
+  const [dailyChallenge, setDailyChallenge] = useState<DailyChallengeInfo | null>(null);
   const [loadedChSave, setLoadedChSave] = useState<CrownHexSaveData | null>(null);
   const [loadedBcSave, setLoadedBcSave] = useState<BannerClashSaveData | null>(null);
   const [saveKeyCounter, setSaveKeyCounter] = useState(0);
@@ -93,17 +102,49 @@ export default function App() {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [accountModalTab, setAccountModalTab] = useState<'account' | 'backups' | 'access' | null>(null);
-  const [progTab, setProgTab] = useState<'overview' | 'workshop'>('overview');
-  const [recordsTab, setRecordsTab] = useState<'profile' | 'balance-qa'>('profile');
+  const [progTab, setProgTab] = useState<'overview' | 'quests' | 'challenges' | 'collection' | 'forge' | 'armory' | 'workshop'>('overview');
+  const [recordsTab, setRecordsTab] = useState<'profile' | 'community'>('profile');
   const [autoCoopAlly, setAutoCoopAlly] = useState(false);
   const [coopLaunch, setCoopLaunch] = useState<CoopLaunchConfig | null>(null);
-  const [showIntroSplash, setShowIntroSplash] = useState(false);
+  const [pendingStartTarget, setPendingStartTarget] = useState<{
+    arena: StartArenaId;
+    daily?: DailyChallengeInfo | null;
+  } | null>(null);
 
   const [stats, setStats] = useState<PersistentStats>(() => loadStats());
   const [savesTick, setSavesTick] = useState(0);
   const pendingInviteHandledRef = useRef(false);
+  const inviteRoomCode = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    const code = (params.get('room') ?? '').trim().toUpperCase();
+    return /^TF-([A-Z0-9]{4}|[A-Z0-9]{8})$/.test(code) ? code : null;
+  }, []);
 
   const muted = preferences.audio.muted;
+  const hearthOn = !muted && preferences.audio.ambientVolume > 0.05;
+
+  // Automatically enter the game (and any clicked arena) after signing in from the Log In screen
+  useEffect(() => {
+    if (authReady && user && entryStage === 'login') {
+      if (pendingStartTarget) {
+        setAutoStartMode(pendingStartTarget.daily ? 'solo' : null);
+        setDailyChallenge(pendingStartTarget.daily ?? null);
+        setAutoCoopAlly(false);
+        setLoadedChSave(null);
+        setLoadedBcSave(null);
+        setView(pendingStartTarget.arena);
+        setPendingStartTarget(null);
+      }
+      setEntryStage('game');
+    }
+  }, [authReady, user, entryStage, pendingStartTarget]);
+
+  // If a signed-out user returns while in game stage, route back to login cleanly
+  useEffect(() => {
+    if (authReady && !user && entryStage === 'game') {
+      setEntryStage('login');
+    }
+  }, [authReady, user, entryStage]);
 
   // Support one-click ?room=TF-XXXXXXXX invite links (joins cleanly after Google sign-in; legacy TF-XXXX accepted)
   useEffect(() => {
@@ -121,6 +162,7 @@ export default function App() {
       code,
       name: progression.displayName || 'Friend',
     });
+    setEntryStage('game');
     setView('coop-double');
   }, [authReady, user, progression.displayName]);
 
@@ -131,13 +173,13 @@ export default function App() {
     }
   }, [view, user]);
 
-  // Show interactive beginner guide automatically once for brand-new players
+  // Show interactive beginner guide automatically once for brand-new players inside the Lobby
   useEffect(() => {
-    if (!preferences.onboardingDone && view === 'lobby') {
+    if (entryStage === 'game' && !preferences.onboardingDone && view === 'lobby') {
       const timer = window.setTimeout(() => setShowOnboarding(true), 450);
       return () => window.clearTimeout(timer);
     }
-  }, [preferences.onboardingDone, view]);
+  }, [entryStage, preferences.onboardingDone, view]);
 
   // Global keyboard shortcuts (Escape to close modals, remappable Search/Access/Guide)
   useEffect(() => {
@@ -199,15 +241,40 @@ export default function App() {
   const navigate = (
     next: View,
     mode: 'solo' | 'versus' | 'siege' | 'gauntlet' | 'ladder' | null = null,
-    coopAlly = false
+    coopAlly = false,
+    nextDaily: DailyChallengeInfo | null = null
   ) => {
     sfx.click();
     setAutoStartMode(mode);
+    setDailyChallenge(nextDaily);
     setAutoCoopAlly(coopAlly);
     setLoadedChSave(null);
     setLoadedBcSave(null);
     setView(next);
   };
+
+  const claimableRewardsCount = useMemo(() => {
+    let count = 0;
+    for (const q of QUESTS) {
+      if (!progression.completedQuests.includes(q.id) && getQuestMetricValue(progression, q.metric) >= q.goal) {
+        count += 1;
+      }
+    }
+    for (const ms of LEVEL_MILESTONES) {
+      if (progression.level >= ms.level && !progression.claimedMilestones.includes(`lv_${ms.level}`)) {
+        count += 1;
+      }
+    }
+    for (const ch of STRATEGIC_CHALLENGES) {
+      if (
+        !preferences.qol.claimedChallenges.includes(ch.id) &&
+        (preferences.qol.challengeCounters[ch.counterKey] ?? 0) >= ch.goal
+      ) {
+        count += 1;
+      }
+    }
+    return count;
+  }, [progression, preferences.qol.claimedChallenges, preferences.qol.challengeCounters]);
 
   const handleQuickJump = (dest: QuickDestination) => {
     if (dest === 'accessibility') {
@@ -222,14 +289,23 @@ export default function App() {
       setShowGlobalLoadModal(true);
       return;
     }
+    if (dest === 'armory') {
+      setProgTab('armory');
+      navigate('progression');
+      return;
+    }
     if (dest === 'workshop') {
       setProgTab('workshop');
       navigate('progression');
       return;
     }
-    if (dest === 'balance-qa') {
-      setRecordsTab('balance-qa');
+    if (dest === 'community') {
+      setRecordsTab('community');
       navigate('records');
+      return;
+    }
+    if (dest === 'daily-run') {
+      navigate('crown-hex', 'solo', false, getTodayDailyChallenge());
       return;
     }
     if (dest === 'progression') setProgTab('overview');
@@ -251,19 +327,108 @@ export default function App() {
     }
   };
 
+  const handleResumeCoopRoom = (room: CloudCoopRoomSummary) => {
+    sfx.merge();
+    const isHost = user?.uid === room.hostId;
+    setCoopLaunch({
+      kind: 'restore',
+      name:
+        progression.displayName ||
+        (isHost ? room.hostName : room.guestName) ||
+        user?.displayName ||
+        'Commander',
+      code: room.roomCode,
+      room,
+    });
+    setView('coop-double');
+  };
+
   const toggleMute = () => {
     const nextMuted = !muted;
     updatePreferences({ audio: { ...preferences.audio, muted: nextMuted } });
     if (!nextMuted) sfx.click();
   };
 
-  if (!authReady || !user) {
+  const toggleHearth = () => {
+    const nextAmb = preferences.audio.ambientVolume > 0.05 ? 0 : 0.45;
+    updatePreferences({
+      audio: {
+        ...preferences.audio,
+        muted: false,
+        ambientVolume: nextAmb,
+      },
+    });
+    sfx.click();
+  };
+
+  if (entryStage === 'start') {
+    return (
+      <StartScreen
+        authReady={authReady}
+        signedInName={user ? progression.displayName || user.displayName || 'Commander' : null}
+        signedInLevel={progression.level}
+        inviteRoomCode={inviteRoomCode}
+        muted={muted}
+        hearthOn={hearthOn}
+        onToggleMute={toggleMute}
+        onToggleHearth={toggleHearth}
+        onEnterLogin={() => {
+          setPendingStartTarget(null);
+          setEntryStage('login');
+        }}
+        onOpenLobby={() => {
+          setPendingStartTarget(null);
+          navigate('lobby');
+          setEntryStage('game');
+        }}
+        onSelectArena={(arena) => {
+          if (user) {
+            setPendingStartTarget(null);
+            navigate(arena);
+            setEntryStage('game');
+          } else {
+            setPendingStartTarget({ arena, daily: null });
+            setEntryStage('login');
+          }
+        }}
+        onSelectDaily={(daily) => {
+          if (user) {
+            setPendingStartTarget(null);
+            navigate('crown-hex', 'solo', false, daily);
+            setEntryStage('game');
+          } else {
+            setPendingStartTarget({ arena: 'crown-hex', daily });
+            setEntryStage('login');
+          }
+        }}
+      />
+    );
+  }
+
+  if (entryStage === 'login' || !authReady || !user) {
+    const pendingLabel = pendingStartTarget
+      ? pendingStartTarget.daily
+        ? `Daily Challenge (${pendingStartTarget.daily.modifier.name})`
+        : pendingStartTarget.arena === 'crown-hex'
+        ? 'Crown Hex'
+        : pendingStartTarget.arena === 'banner-clash'
+        ? 'Banner Clash'
+        : 'Relic Blitz'
+      : null;
     return (
       <AuthGateScreen
         authReady={authReady}
         muted={muted}
+        inviteRoomCode={inviteRoomCode}
+        pendingArenaLabel={pendingLabel}
+        signedInName={user ? progression.displayName || user.displayName || 'Commander' : null}
         onToggleMute={toggleMute}
-        onSignIn={signIn}
+        onSignIn={async () => {
+          await signIn();
+        }}
+        onSignOut={signOut}
+        onContinueGame={() => setEntryStage('game')}
+        onBackToStart={() => setEntryStage('start')}
       />
     );
   }
@@ -303,16 +468,22 @@ export default function App() {
           <nav className="hidden lg:flex items-center gap-6 text-[13px] font-semibold" aria-label="Main navigation">
             {NAV_ITEMS.map((item) => {
               const active = view === item.id;
+              const badge = item.id === 'progression' && claimableRewardsCount > 0 ? claimableRewardsCount : 0;
               return (
                 <button
                   key={item.id}
                   onClick={() => navigate(item.id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`relative h-14 px-0.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer inline-flex items-center ${
+                  className={`relative h-14 px-0.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
                     active ? 'text-[#F6CF77]' : 'text-[#A6B1C4] hover:text-[#F5F1E8]'
                   }`}
                 >
-                  {item.label}
+                  <span>{item.label}</span>
+                  {badge > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-[#F5C758] text-[#11141B] text-[10px] font-mono font-bold leading-none tabular-nums">
+                      {badge}
+                    </span>
+                  )}
                   <span
                     className={`absolute left-0 right-0 bottom-0 h-[2px] rounded-t-full transition-opacity ${
                       active ? 'bg-[#E7B04B] opacity-100' : 'opacity-0'
@@ -362,6 +533,19 @@ export default function App() {
               <span className="tabular-nums">{user ? `Lv ${progression.level}` : 'Sign In'}</span>
             </button>
             <button
+              onClick={toggleHearth}
+              className={`p-2 rounded-lg border shrink-0 cursor-pointer transition-colors ${
+                hearthOn
+                  ? 'bg-[#E7B04B]/18 border-[#E7B04B]/60 text-[#F5C758]'
+                  : 'bg-[#161B25]/90 border-white/10 hover:border-[#E7B04B]/55 text-[#A8B1C2]'
+              }`}
+              title={hearthOn ? 'Disable Hearth Ambience' : 'Enable Oaken Hearth Ambience'}
+              aria-label={hearthOn ? 'Disable Hearth Ambience' : 'Enable Oaken Hearth Ambience'}
+              aria-pressed={hearthOn}
+            >
+              <Flame size={14} />
+            </button>
+            <button
               onClick={toggleMute}
               className="p-2 rounded-lg bg-[#161B25]/90 border border-white/10 hover:border-[#E7B04B]/55 text-[#F5F1E8] shrink-0 cursor-pointer transition-colors"
               title={muted ? 'Unmute audio' : 'Mute audio'}
@@ -393,6 +577,26 @@ export default function App() {
         </nav>
       </header>
 
+      {/* Cloud Sync Recovery Banner */}
+      {sync.state === 'error' && (
+        <div
+          role="alert"
+          className="fixed bottom-4 left-4 z-50 max-w-sm rounded-xl bg-[#3A2218]/95 border border-[#F5B742]/55 px-4 py-2.5 text-xs text-[#FFE0A3] flex items-center justify-between gap-3 shadow-xl anim-toast-in"
+        >
+          <span>Cloud sync paused. Your progress is safe locally.</span>
+          <button
+            type="button"
+            onClick={() => {
+              sfx.click();
+              retryCloudSync();
+            }}
+            className="px-2.5 py-1 rounded-lg bg-[#F5B742]/20 hover:bg-[#F5B742]/35 border border-[#F5B742]/55 text-[11px] font-semibold text-[#FFE9BE] whitespace-nowrap cursor-pointer"
+          >
+            Sync Now
+          </button>
+        </div>
+      )}
+
       {/* Live Cloud / XP / Notification Toast */}
       {statusBanner && (
         <div
@@ -419,7 +623,9 @@ export default function App() {
             stats={stats}
             hasAnySave={hasAnySave}
             latestSave={latestSave}
+            claimableRewardsCount={claimableRewardsCount}
             onLaunchCrownHex={(m) => navigate('crown-hex', m ?? null)}
+            onLaunchDailyRun={(daily) => navigate('crown-hex', 'solo', false, daily)}
             onLaunchBannerClash={(m) => navigate('banner-clash', m ?? null)}
             onLaunchRelicBlitz={() => navigate('relic-blitz')}
             onOpenLoadModal={() => {
@@ -429,6 +635,33 @@ export default function App() {
             onOpenCoopHub={() => {
               sfx.click();
               setShowCoopModal(true);
+            }}
+            onOpenCommunity={() => {
+              setRecordsTab('community');
+              navigate('records');
+            }}
+            onOpenForge={() => {
+              const hasMilestone = LEVEL_MILESTONES.some(
+                (ms) => progression.level >= ms.level && !progression.claimedMilestones.includes(`lv_${ms.level}`)
+              );
+              const hasQuest = QUESTS.some(
+                (q) => !progression.completedQuests.includes(q.id) && getQuestMetricValue(progression, q.metric) >= q.goal
+              );
+              const hasChallenge = STRATEGIC_CHALLENGES.some(
+                (ch) =>
+                  !preferences.qol.claimedChallenges.includes(ch.id) &&
+                  (preferences.qol.challengeCounters[ch.counterKey] ?? 0) >= ch.goal
+              );
+              setProgTab(hasMilestone ? 'overview' : hasQuest ? 'quests' : hasChallenge ? 'challenges' : 'overview');
+              navigate('progression');
+            }}
+            onOpenArmory={() => {
+              setProgTab('armory');
+              navigate('progression');
+            }}
+            onOpenGuide={() => {
+              sfx.click();
+              setShowOnboarding(true);
             }}
             onResumeLatest={() => {
               if (latestSave) handleLoadSlot(latestSave);
@@ -446,11 +679,13 @@ export default function App() {
         >
           {view === 'crown-hex' && (
             <CrownHexGame
-              key={`ch_${autoStartMode ?? 'menu'}_${autoCoopAlly ? 'coop' : 'std'}_${saveKeyCounter}`}
+              key={`ch_${autoStartMode ?? 'menu'}_${dailyChallenge?.dateKey ?? 'std'}_${autoCoopAlly ? 'coop' : 'std'}_${saveKeyCounter}`}
               autoStartMode={autoStartMode === 'gauntlet' ? null : autoStartMode}
               autoCoopAlly={autoCoopAlly}
+              dailyChallenge={dailyChallenge}
               initialSave={loadedChSave}
               onLoadAnySave={handleLoadSlot}
+              onResumeCoopRoom={handleResumeCoopRoom}
               onOpenWorkshop={() => {
                 setProgTab('workshop');
                 navigate('progression');
@@ -474,6 +709,7 @@ export default function App() {
               autoCoopAlly={autoCoopAlly}
               initialSave={loadedBcSave}
               onLoadAnySave={handleLoadSlot}
+              onResumeCoopRoom={handleResumeCoopRoom}
               onBackToLobby={() => navigate('lobby')}
             />
           )}
@@ -491,6 +727,10 @@ export default function App() {
               key={`rec_${recordsTab}`}
               initialTab={recordsTab}
               stats={stats}
+              onOpenArmory={() => {
+                setProgTab('armory');
+                navigate('progression');
+              }}
               onClearStats={() => {
                 sfx.click();
                 setStats(clearStats());
@@ -504,6 +744,7 @@ export default function App() {
         <SaveLoadModal
           mode="load"
           onLoadSlot={handleLoadSlot}
+          onResumeCoopRoom={handleResumeCoopRoom}
           onClose={() => {
             setShowGlobalLoadModal(false);
             setSavesTick((t) => t + 1);
@@ -546,24 +787,8 @@ export default function App() {
         <AccountModal
           initialTab={accountModalTab}
           onRestoreBackup={handleLoadSlot}
+          onReturnToStart={() => setEntryStage('start')}
           onClose={() => setAccountModalTab(null)}
-        />
-      )}
-
-      {showIntroSplash && (
-        <IntroSplashModal
-          onStartGame={(g, m) => {
-            setShowIntroSplash(false);
-            navigate(g, m ?? 'solo');
-          }}
-          onOpenLeaderboards={() => {
-            setShowIntroSplash(false);
-            navigate('records');
-          }}
-          onOpenCodex={() => {
-            setShowIntroSplash(false);
-            navigate('codex');
-          }}
         />
       )}
     </div>

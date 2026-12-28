@@ -18,17 +18,20 @@ import { AccessibilityPanel } from './AccessibilityPanel';
 import { PrivacyPanel } from './PrivacyPanel';
 import { CloudBackupEntry } from '../lib/cloudSaves';
 import { SaveSlotEntry, writeSaveSlotSafe } from '../lib/storage';
+import { formatGoogleSignInError } from '../lib/firebase';
 import { sfx } from '../lib/audio';
 
 interface AccountModalProps {
   initialTab?: 'account' | 'backups' | 'privacy' | 'access';
   onRestoreBackup?: (entry: SaveSlotEntry) => void;
+  onReturnToStart?: () => void;
   onClose: () => void;
 }
 
 export const AccountModal: React.FC<AccountModalProps> = ({
   initialTab = 'account',
   onRestoreBackup,
+  onReturnToStart,
   onClose,
 }) => {
   const {
@@ -45,6 +48,22 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   const [backups, setBackups] = useState<CloudBackupEntry[]>([]);
   const [loadingBackups, setLoadingBackups] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
+  const [signInErr, setSignInErr] = useState<string | null>(null);
+
+  const handleSignIn = async () => {
+    if (signingIn) return;
+    sfx.click();
+    setSignInErr(null);
+    setSigningIn(true);
+    try {
+      await signIn();
+    } catch (error) {
+      setSignInErr(formatGoogleSignInError(error));
+    } finally {
+      setSigningIn(false);
+    }
+  };
 
   const flash = (msg: string) => {
     setNotice(msg);
@@ -173,13 +192,28 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                           Internal ID hidden · Save v{progression.saveVersion}
                         </div>
                       </div>
-                      <button
-                        onClick={() => void signOut()}
-                        className="px-3.5 py-2 rounded-lg bg-[#141A2E] hover:bg-[#1D2542] border border-white/15 text-xs font-semibold text-[#F2EEE4] inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <LogOut size={13} />
-                        Sign Out
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {onReturnToStart && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sfx.click();
+                              onClose();
+                              onReturnToStart();
+                            }}
+                            className="px-3.5 py-2 rounded-lg bg-[#141A2E] hover:bg-[#1D2542] border border-white/15 text-xs font-semibold text-[#F2EEE4] cursor-pointer"
+                          >
+                            Title Screen
+                          </button>
+                        )}
+                        <button
+                          onClick={() => void signOut()}
+                          className="px-3.5 py-2 rounded-lg bg-[#141A2E] hover:bg-[#1D2542] border border-white/15 text-xs font-semibold text-[#F2EEE4] inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <LogOut size={13} />
+                          Sign Out
+                        </button>
+                      </div>
                     </div>
 
                     <div className="grid sm:grid-cols-3 gap-2.5 pt-2 border-t border-white/10 text-xs">
@@ -247,12 +281,19 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     <p className="text-xs text-[#9BA8C7] leading-relaxed">
                       Every friend who opens this shared link can sign in with their own Google account to receive a completely isolated, permanent cloud save vault stored in Firestore—never overwritten by another player, browser restart, or app redeployment.
                     </p>
+                    {signInErr && (
+                      <div className="px-3.5 py-2 rounded-lg bg-[#F2645D]/14 border border-[#F2645D]/40 text-xs text-[#FFA8A4]">
+                        {signInErr}
+                      </div>
+                    )}
                     <button
-                      onClick={() => void signIn()}
-                      className="px-5 py-2.5 rounded-xl retro-cta text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+                      type="button"
+                      disabled={signingIn}
+                      onClick={() => void handleSignIn()}
+                      className="px-5 py-2.5 rounded-xl retro-cta text-xs font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed"
                     >
                       <Cloud size={15} />
-                      Sign In with Google
+                      {signingIn ? 'Signing in...' : 'Sign In with Google'}
                     </button>
                   </div>
                 )}

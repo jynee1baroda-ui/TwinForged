@@ -5,7 +5,11 @@ import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { attachCoopWebSocketServer } from './server/coopWs';
+import {
+  attachCoopWebSocketServer,
+  findLiveWsRoomSummary,
+  getLiveWsRoomCount,
+} from './server/coopWs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -164,7 +168,7 @@ async function startServer() {
 
   app.use((_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
     if (isProduction) {
@@ -172,12 +176,12 @@ async function startServer() {
         'Content-Security-Policy',
         [
           "default-src 'self'",
-          "script-src 'self'",
+          "script-src 'self' https://apis.google.com https://www.gstatic.com",
           "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
           "font-src 'self' https://fonts.gstatic.com data:",
           "img-src 'self' data: blob: https://*.google.com https://*.googleusercontent.com https://*.gstatic.com",
-          "connect-src 'self' ws: wss: https://*.googleapis.com https://*.firebaseio.com https://*.cloudfunctions.net",
-          "frame-src 'self' https://*.firebaseapp.com https://*.google.com",
+          "connect-src 'self' ws: wss: https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://*.cloudfunctions.net https://apis.google.com https://www.gstatic.com",
+          "frame-src 'self' https://*.firebaseapp.com https://*.google.com https://accounts.google.com https://apis.google.com",
           "object-src 'none'",
           "base-uri 'self'",
           "form-action 'self'",
@@ -211,6 +215,7 @@ async function startServer() {
       status: 'ok',
       app: 'twinforge-arena',
       activeRooms: rooms.size,
+      liveWsRooms: getLiveWsRoomCount(),
       timestamp: new Date().toISOString(),
     });
   });
@@ -241,7 +246,12 @@ async function startServer() {
         ? partnerRaw
         : 'ai-ally';
     const hostName = cleanText(req.body.hostName, 'Host Player', 20);
-    const code = makeRoomCode();
+    const preferred =
+      typeof req.body.preferredCode === 'string' ? req.body.preferredCode.trim().toUpperCase() : '';
+    const code =
+      preferred && ROOM_CODE_RE.test(preferred) && !rooms.has(preferred) && !findLiveWsRoomSummary(preferred)
+        ? preferred
+        : makeRoomCode();
     const now = Date.now();
     const room: StoredRoom = {
       code,
@@ -269,6 +279,19 @@ async function startServer() {
     }
     const room = rooms.get(code);
     if (!room) {
+      const liveWs = findLiveWsRoomSummary(code);
+      if (liveWs) {
+        const guestName = cleanText(req.body.guestName, 'Challenger Friend', 20);
+        res.json({
+          ok: true,
+          code: liveWs.code,
+          hostName: liveWs.hostName,
+          guestName: liveWs.guestName ?? guestName,
+          game: liveWs.game,
+          isLive2v2: true,
+        });
+        return;
+      }
       res.status(404).json({ error: 'Room not found or expired.' });
       return;
     }
@@ -308,9 +331,33 @@ async function startServer() {
       res.status(400).json({ error: 'Invalid room code format.' });
       return;
     }
+    const liveWs = findLiveWsRoomSummary(code);
     const room = rooms.get(code);
+    if (!room && liveWs) {
+      res.json({
+        code: liveWs.code,
+        hostName: liveWs.hostName,
+        guestName: liveWs.guestName,
+        game: liveWs.game,
+        squadAuthor: null,
+        guestSquadAuthor: null,
+        isLive2v2: true,
+        phase: liveWs.phase,
+      });
+      return;
+    }
     if (!room) {
       res.status(404).json({ error: 'Room not found or expired.' });
+      return;
+    }
+    if (liveWs) {
+      res.json({
+        ...room,
+        hostName: liveWs.hostName || room.hostName,
+        guestName: liveWs.guestName || room.guestName,
+        isLive2v2: true,
+        phase: liveWs.phase,
+      });
       return;
     }
     res.json(room);

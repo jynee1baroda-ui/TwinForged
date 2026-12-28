@@ -275,7 +275,9 @@ service cloud.firestore {
           'roomCode', 'hostId', 'hostName', 'guestId', 'guestName',
           'isAiPartner', 'phase', 'round', 'endless', 'teamHp', 'maxTeamHp',
           'streak', 'wins', 'losses', 'combatSeed', 'aiNames',
-          'aiWaveLeft', 'aiWaveRight', 'createdAt', 'updatedAt'
+          'aiWaveLeft', 'aiWaveRight', 'prepEndsAt', 'pausedForPartner',
+          'lockedAllies', 'lockedAugments', 'lastResult', 'feed',
+          'createdAt', 'updatedAt'
         ])
         && data.roomCode is string && data.roomCode == roomCode
         && isValidId(data.hostId)
@@ -299,6 +301,12 @@ service cloud.firestore {
         && (data.aiWaveLeft.size() == 0 || data.aiWaveLeft[0] is map)
         && data.aiWaveRight is list && data.aiWaveRight.size() <= 16
         && (data.aiWaveRight.size() == 0 || data.aiWaveRight[0] is map)
+        && (!('prepEndsAt' in data) || (data.prepEndsAt is number && data.prepEndsAt >= 0))
+        && (!('pausedForPartner' in data) || data.pausedForPartner is bool)
+        && (!('lockedAllies' in data) || (data.lockedAllies is list && data.lockedAllies.size() <= 32 && (data.lockedAllies.size() == 0 || data.lockedAllies[0] is map)))
+        && (!('lockedAugments' in data) || isBoundedStringList(data.lockedAugments, 16))
+        && (!('lastResult' in data) || (data.lastResult is map && data.lastResult.size() <= 12))
+        && (!('feed' in data) || (data.feed is list && data.feed.size() <= 20 && (data.feed.size() == 0 || data.feed[0] is map)))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -312,7 +320,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'ownerId', 'roomCode', 'slot', 'displayName', 'gold', 'level',
           'xp', 'hpUpgrades', 'units', 'bagItems', 'augments',
-          'boonPickedRounds', 'updatedAt'
+          'boonPickedRounds', 'ready', 'giftGoldSentTotal', 'healUsedRound',
+          'pingSeq', 'pingText', 'combatReport', 'updatedAt'
         ])
         && data.ownerId is string && data.ownerId == userId
         && data.roomCode is string && data.roomCode == roomCode
@@ -330,6 +339,12 @@ service cloud.firestore {
         && (data.augments.size() == 0 || data.augments[0] is string)
         && data.boonPickedRounds is list && data.boonPickedRounds.size() <= 16
         && (data.boonPickedRounds.size() == 0 || data.boonPickedRounds[0] is number)
+        && (!('ready' in data) || data.ready is bool)
+        && (!('giftGoldSentTotal' in data) || (data.giftGoldSentTotal is number && data.giftGoldSentTotal >= 0 && data.giftGoldSentTotal <= 10000))
+        && (!('healUsedRound' in data) || (data.healUsedRound is number && data.healUsedRound >= 0 && data.healUsedRound <= 200))
+        && (!('pingSeq' in data) || (data.pingSeq is number && data.pingSeq >= 0 && data.pingSeq <= 100000))
+        && (!('pingText' in data) || (data.pingText is string && data.pingText.size() <= 60))
+        && (!('combatReport' in data) || (data.combatReport is map && data.combatReport.size() <= 8))
         && data.updatedAt is timestamp;
     }
 
@@ -361,7 +376,8 @@ service cloud.firestore {
               'hostName', 'guestId', 'guestName', 'isAiPartner', 'phase',
               'round', 'endless', 'teamHp', 'maxTeamHp', 'streak', 'wins',
               'losses', 'combatSeed', 'aiNames', 'aiWaveLeft', 'aiWaveRight',
-              'updatedAt'
+              'prepEndsAt', 'pausedForPartner', 'lockedAllies', 'lockedAugments',
+              'lastResult', 'feed', 'updatedAt'
             ])
           )
           // Action: Verified friend claims open guest seat
@@ -406,9 +422,122 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'displayName', 'gold', 'level', 'xp', 'hpUpgrades', 'units',
-            'bagItems', 'augments', 'boonPickedRounds', 'updatedAt'
+            'bagItems', 'augments', 'boonPickedRounds', 'ready',
+            'giftGoldSentTotal', 'healUsedRound', 'pingSeq', 'pingText',
+            'combatReport', 'updatedAt'
           ]);
         allow delete: if isValidRoomCode(roomCode) && isValidId(userId) && isOwner(userId);
+      }
+    }
+
+    function isValidLeaderboardEntry(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'displayName', 'level', 'ladderTier',
+          'crownHexWins', 'bannerClashWins', 'relicBlitzBestWave', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'displayName', 'level', 'ladderTier',
+          'crownHexWins', 'bannerClashWins', 'relicBlitzBestWave', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 24
+        && data.level is number && data.level >= 1 && data.level <= 200
+        && data.ladderTier is number && data.ladderTier >= 0 && data.ladderTier <= 200
+        && data.crownHexWins is number && data.crownHexWins >= 0 && data.crownHexWins <= 10000
+        && data.bannerClashWins is number && data.bannerClashWins >= 0 && data.bannerClashWins <= 10000
+        && data.relicBlitzBestWave is number && data.relicBlitzBestWave >= 0 && data.relicBlitzBestWave <= 200
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSharedBuild(data, expectedOwnerId) {
+      return data.keys().hasAll([
+          'ownerId', 'authorName', 'title', 'game', 'modeTag',
+          'squadCode', 'notes', 'votes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'authorName', 'title', 'game', 'modeTag',
+          'squadCode', 'notes', 'votes', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == expectedOwnerId
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 24
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 48
+        && (data.game == 'crown-hex' || data.game == 'banner-clash' || data.game == 'relic-blitz')
+        && data.modeTag is string && data.modeTag.size() >= 1 && data.modeTag.size() <= 24
+        && data.squadCode is string && data.squadCode.size() >= 1 && data.squadCode.size() <= 3600
+        && data.notes is string && data.notes.size() <= 280
+        && data.votes is number && data.votes >= 0 && data.votes <= 100000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Public opt-in Friend Leaderboards (no PII or email)
+    match /leaderboard/{userId} {
+      allow get: if isValidId(userId) && isVerifiedUser();
+      allow list: if isVerifiedUser();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidLeaderboardEntry(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidLeaderboardEntry(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'level', 'ladderTier',
+          'crownHexWins', 'bannerClashWins', 'relicBlitzBestWave', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    // Public Shared Builds Gallery with atomic one-vote-per-user guard
+    match /sharedBuilds/{buildId} {
+      allow get: if isValidId(buildId) && isVerifiedUser();
+      allow list: if isVerifiedUser();
+      allow create: if isValidId(buildId)
+        && isVerifiedUser()
+        && isValidSharedBuild(incoming(), request.auth.uid)
+        && incoming().votes == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(buildId)
+        && isVerifiedUser()
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            existing().ownerId == request.auth.uid
+            && isValidSharedBuild(incoming(), existing().ownerId)
+            && incoming().votes == existing().votes
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'modeTag', 'squadCode', 'notes', 'updatedAt'
+            ])
+          )
+          || (
+            incoming().votes == existing().votes + 1
+            && incoming().votes <= 100000
+            && incoming().diff(existing()).affectedKeys().hasOnly(['votes', 'updatedAt'])
+            && !exists(/databases/$(database)/documents/sharedBuilds/$(buildId)/votes/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/sharedBuilds/$(buildId)/votes/$(request.auth.uid))
+          )
+        );
+      allow delete: if isValidId(buildId)
+        && isVerifiedUser()
+        && existing().ownerId == request.auth.uid;
+
+      match /votes/{userId} {
+        allow get: if isValidId(buildId) && isValidId(userId) && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(buildId) && isValidId(userId)
+          && isOwner(userId)
+          && incoming().keys().hasAll(['ownerId', 'createdAt'])
+          && incoming().keys().hasOnly(['ownerId', 'createdAt'])
+          && incoming().ownerId == userId
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/sharedBuilds/$(buildId));
+        allow update: if false;
+        allow delete: if isValidId(buildId) && isValidId(userId) && isOwner(userId);
       }
     }
   }

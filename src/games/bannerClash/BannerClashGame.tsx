@@ -13,6 +13,7 @@ import {
   Save,
   Shield,
   Snowflake,
+  Sparkles,
   StepForward,
   Swords,
   Trash2,
@@ -30,9 +31,13 @@ import { QuickPlayGuide } from '../../components/QuickPlayGuide';
 import { SaveLoadModal } from '../../components/SaveLoadModal';
 import { FoodIcon, UnitEmblem } from '../../components/UnitArt';
 import { BannerUnitTooltip } from '../../components/UnitEquipmentTooltip';
+import { BoardThemeBackdrop } from '../../components/BoardThemeBackdrop';
+import { CosmeticPaletteButton } from '../../components/CosmeticSwitcherModal';
+import { ChampionPedestal, VictoryStampBanner } from '../../components/VictoryStampBanner';
 import { usePlayer } from '../../context/PlayerContext';
 import { ASSETS } from '../../lib/assets';
 import { sfx } from '../../lib/audio';
+import { getBoardTheme } from '../../lib/cosmetics';
 import {
   RoundReplaySnapshot,
   getArmoryItemCount,
@@ -53,10 +58,11 @@ import {
   saveMatchRecord,
   writeAutosave,
 } from '../../lib/storage';
-import { ITEMS } from '../crownHex/data';
+import { ITEMS, RELIC_ITEMS } from '../crownHex/data';
 import { ItemId } from '../crownHex/types';
 import { simulateBannerClash } from './combat';
 import {
+  BC_FOODS,
   BC_FOOD_BY_ID,
   BC_GAUNTLET_TITLES,
   BC_UNIT_BY_ID,
@@ -78,12 +84,15 @@ import {
   getBcXpBar,
 } from './types';
 
+import { CloudCoopRoomSummary } from '../../lib/coopPersistence';
+
 interface BannerClashGameProps {
   onBackToLobby: () => void;
   autoStartMode?: 'solo' | 'versus' | 'gauntlet' | null;
   autoCoopAlly?: boolean;
   initialSave?: BannerClashSaveData | null;
   onLoadAnySave?: (entry: SaveSlotEntry) => void;
+  onResumeCoopRoom?: (room: CloudCoopRoomSummary) => void;
 }
 
 type Phase = 'SETUP' | 'HANDOFF_P2' | 'SHOP' | 'BATTLE' | 'RESULT' | 'GAME_OVER';
@@ -128,6 +137,7 @@ interface BcUndoEntry {
   hp: number;
   hearts: number;
   armoryUsed?: ItemId;
+  pantryUsed?: BcFoodId;
 }
 
 export const BannerClashGame: React.FC<BannerClashGameProps> = ({
@@ -136,6 +146,7 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
   autoCoopAlly = false,
   initialSave,
   onLoadAnySave,
+  onResumeCoopRoom,
 }) => {
   const {
     preferences,
@@ -145,7 +156,11 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
     backupSaveSlot,
     consumeArmoryItem,
     refundArmoryItem,
+    consumePantryItem,
+    refundPantryItem,
   } = usePlayer();
+  const equippedCosmetics = preferences.qol.equippedCosmetics;
+  const boardTheme = getBoardTheme(equippedCosmetics?.boardTheme);
   const [phase, setPhase] = useState<Phase>('SETUP');
   const [mode, setMode] = useState<'solo' | 'versus' | 'gauntlet'>(autoStartMode ?? 'solo');
   const [difficulty, setDifficulty] = useState<'standard' | 'turbo' | 'veteran'>('standard');
@@ -164,7 +179,9 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
   const [selectedShop, setSelectedShop] = useState<{ kind: 'unit' | 'food'; index: number } | null>(null);
   const [selectedTeamSlot, setSelectedTeamSlot] = useState<number | null>(null);
   const [selectedArmoryItemId, setSelectedArmoryItemId] = useState<ItemId | null>(null);
-  const [shopTrayTab, setShopTrayTab] = useState<'shop' | 'armory'>('shop');
+  const [selectedPantryFoodId, setSelectedPantryFoodId] = useState<BcFoodId | null>(null);
+  const [heldRelicId, setHeldRelicId] = useState<ItemId | null>(null);
+  const [shopTrayTab, setShopTrayTab] = useState<'shop' | 'armory' | 'pantry'>('shop');
   const [battleLogTab, setBattleLogTab] = useState<'log' | 'armory'>('log');
   const [lockedSlots, setLockedSlots] = useState<number[]>([]);
   const [undoStack, setUndoStack] = useState<BcUndoEntry[]>([]);
@@ -251,6 +268,8 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
       setGameOverInfo(null);
       setMatchRewardsState(null);
       setSelectedArmoryItemId(null);
+      setSelectedPantryFoodId(null);
+      setHeldRelicId(null);
       setShopTrayTab('shop');
       setBattleLogTab('log');
       setLockedSlots([]);
@@ -295,6 +314,9 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
         setPlayers(d.players);
         setSelectedShop(null);
         setSelectedTeamSlot(null);
+        setSelectedArmoryItemId(null);
+        setSelectedPantryFoodId(null);
+        setHeldRelicId(null);
         setBattleFrames([]);
         setFrameIdx(0);
         setLastOutcome(null);
@@ -355,9 +377,10 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
     setSelectedShop(null);
     setSelectedTeamSlot(null);
     setSelectedArmoryItemId(null);
+    setSelectedPantryFoodId(null);
   };
 
-  const pushUndo = useCallback((p: BcPlayerState, armoryUsed?: ItemId) => {
+  const pushUndo = useCallback((p: BcPlayerState, armoryUsed?: ItemId, pantryUsed?: BcFoodId) => {
     const snap: BcUndoEntry = {
       team: p.team.map((u) => (u ? { ...u } : null)),
       shopUnits: p.shopUnits.map((s) => (s ? { ...s } : null)),
@@ -366,6 +389,7 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
       hp: p.hp,
       hearts: p.hearts,
       armoryUsed,
+      pantryUsed,
     };
     setUndoStack((prev) => [snap, ...prev].slice(0, 12));
   }, []);
@@ -386,12 +410,15 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
     if (top.armoryUsed) {
       refundArmoryItem(top.armoryUsed);
       showToast(`Undid & returned ${ITEMS[top.armoryUsed]?.name ?? 'item'} to Forge Armory.`);
+    } else if (top.pantryUsed) {
+      refundPantryItem(top.pantryUsed);
+      showToast(`Undid & returned ${BC_FOOD_BY_ID[top.pantryUsed]?.name ?? 'provision'} to Pantry.`);
     } else {
       showToast('Undid last squad action.');
     }
     setUndoStack(rest);
     clearSelection();
-  }, [activePlayer, phase, undoStack, updateActive, refundArmoryItem, showToast]);
+  }, [activePlayer, phase, undoStack, updateActive, refundArmoryItem, refundPantryItem, showToast]);
 
   const toggleLockSlot = (slotIdx: number) => {
     sfx.click();
@@ -456,20 +483,80 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
     });
   };
 
+  const forgeRelicCrate = useCallback(() => {
+    if (!activePlayer || phase !== 'SHOP') return;
+    if (heldRelicId) {
+      showToast(`Already holding Relic ${ITEMS[heldRelicId]?.name ?? 'Relic'} — click any companion to equip!`);
+      return;
+    }
+    if (activePlayer.gold < 6) {
+      sfx.error();
+      showToast('Need 6g to forge a Mythic Relic Crate.');
+      return;
+    }
+    const pool = RELIC_ITEMS.length > 0 ? RELIC_ITEMS : (['starlight_lance'] as ItemId[]);
+    const rolled = pool[Math.floor(Math.random() * pool.length)];
+    clearSelection();
+    updateActive((p) => ({ ...p, gold: p.gold - 6 }));
+    setHeldRelicId(rolled);
+    sfx.relic();
+    showToast(`Forged Relic: ${ITEMS[rolled]?.name ?? rolled}! Click any companion to equip.`);
+  }, [activePlayer, phase, heldRelicId, showToast, updateActive]);
+
+  const cancelHeldRelic = useCallback(() => {
+    if (!heldRelicId) return;
+    const itemName = ITEMS[heldRelicId]?.name ?? 'Relic';
+    updateActive((p) => ({ ...p, gold: p.gold + 6 }));
+    setHeldRelicId(null);
+    sfx.click();
+    showToast(`Returned ${itemName} (+6g refunded).`);
+  }, [heldRelicId, updateActive, showToast]);
+
   const handleTeamSlotClick = (slotIdx: number) => {
     if (!activePlayer || phase !== 'SHOP') return;
     const targetUnit = activePlayer.team[slotIdx];
 
-    // Case 0: Equipping a forged weapon/relic from the persistent Forge Armory!
+    // Case -1: Equipping a Mythic Relic rolled from the Camp Relic Crate!
+    if (heldRelicId) {
+      if (!targetUnit) {
+        sfx.error();
+        showToast(`Click an occupied companion pedestal to equip ${ITEMS[heldRelicId]?.name ?? 'Relic'}.`);
+        return;
+      }
+      pushUndo(activePlayer);
+      const fx = getBannerClashGearEffect(heldRelicId);
+      const itemLabel = ITEMS[heldRelicId]?.name ?? heldRelicId;
+      updateActive((p) => {
+        const nextTeam = [...p.team];
+        nextTeam[slotIdx] = {
+          ...targetUnit,
+          atk: targetUnit.atk + fx.atkBonus,
+          hp: targetUnit.hp + fx.hpBonus,
+          xp: Math.min(5, targetUnit.xp + fx.xpBonus),
+          perk: fx.perk ?? targetUnit.perk,
+          melonCharges: fx.perk === 'melon' ? 1 : targetUnit.melonCharges,
+        };
+        return { ...p, team: nextTeam };
+      });
+      setHeldRelicId(null);
+      sfx.relic();
+      showToast(
+        `Equipped Relic ${itemLabel} on ${BC_UNIT_BY_ID[targetUnit.defId]?.name ?? 'Unit'} (${fx.summary})!`
+      );
+      clearSelection();
+      return;
+    }
+
+    // Case 0: Equipping a forged weapon/relic from the persistent Vault Armory!
     if (selectedArmoryItemId) {
       if (!targetUnit) {
         sfx.error();
-        showToast('Select a companion in your squad to equip Armory gear.');
+        showToast('Select a companion in your squad to equip Vault Relic gear.');
         return;
       }
       if (!consumeArmoryItem(selectedArmoryItemId)) {
         sfx.error();
-        showToast('Item unavailable in Forge Armory.');
+        showToast('Item unavailable in Vault Relics.');
         setSelectedArmoryItemId(null);
         return;
       }
@@ -492,6 +579,73 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
       showToast(
         `Equipped ${itemLabel} on ${BC_UNIT_BY_ID[targetUnit.defId]?.name ?? 'Unit'} (${fx.summary})!`
       );
+      clearSelection();
+      return;
+    }
+
+    // Case 0b: Feeding a stocked Provision from the persistent Provision Pantry (0g!)
+    if (selectedPantryFoodId) {
+      if (!targetUnit) {
+        sfx.error();
+        showToast('Select a companion in your squad to feed from Pantry.');
+        return;
+      }
+      if (!consumePantryItem(selectedPantryFoodId)) {
+        sfx.error();
+        showToast('Provision unavailable in Pantry.');
+        setSelectedPantryFoodId(null);
+        return;
+      }
+      const food = BC_FOOD_BY_ID[selectedPantryFoodId];
+      if (!food) return;
+      pushUndo(activePlayer, undefined, selectedPantryFoodId);
+      let healNote = '';
+      updateActive((p) => {
+        const nextTeam = [...p.team];
+        const u = { ...targetUnit };
+        let nextHp = p.hp;
+        let nextHearts = p.hearts;
+        if (food.id === 'apple') {
+          u.atk += 1;
+          u.hp += 2;
+        } else if (food.id === 'pear') {
+          u.atk += 2;
+          u.hp += 2;
+        } else if (food.id === 'biscuit') {
+          u.xp = Math.min(5, u.xp + 1);
+        } else if (food.id === 'tonic') {
+          u.hp += 1;
+          if (healthRule === 'hp') {
+            nextHp = Math.min(p.maxHp, p.hp + 5);
+            healNote = ' · +5 HP';
+          } else {
+            nextHearts = Math.min(p.maxHearts, p.hearts + 1);
+            healNote = ' · +1 Heart';
+          }
+        } else if (food.id === 'elixir') {
+          u.atk += 2;
+          u.hp += 2;
+          if (healthRule === 'hp') {
+            nextHp = Math.min(p.maxHp, p.hp + 8);
+            healNote = ' · +8 HP';
+          } else {
+            nextHearts = Math.min(p.maxHearts, p.hearts + 1);
+            healNote = ' · +1 Heart';
+          }
+        } else if (food.perk) {
+          u.perk = food.perk;
+          if (food.perk === 'melon') u.melonCharges = 1;
+        }
+        nextTeam[slotIdx] = u;
+        return {
+          ...p,
+          hp: nextHp,
+          hearts: nextHearts,
+          team: nextTeam,
+        };
+      });
+      sfx.heal();
+      showToast(`Fed Pantry ${food.name} to ${BC_UNIT_BY_ID[targetUnit.defId]?.name ?? 'Unit'}${healNote}! (0g)`);
       clearSelection();
       return;
     }
@@ -715,7 +869,7 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
       }
       // Swap slots
       pushUndo(activePlayer);
-      sfx.click();
+      sfx.woodPlace();
       updateActive((p) => {
         const nextTeam = [...p.team];
         nextTeam[slotIdx] = moving;
@@ -782,9 +936,14 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
           }
         }
       });
-      return { ...pl, team: nextTeam };
+      return {
+        ...pl,
+        gold: heldRelicId && pl.id === activePlayer?.id ? pl.gold + 6 : pl.gold,
+        team: nextTeam,
+      };
     });
     setPlayers(updatedPlayers);
+    setHeldRelicId(null);
     clearSelection();
 
     if (mode === 'versus' && activeIdx === 0) {
@@ -1160,14 +1319,28 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#11141B] via-[#11141B]/45 to-transparent flex flex-col justify-end p-6">
+            <div className="absolute inset-0 bg-gradient-to-t from-[#11141B] via-[#11141B]/65 to-transparent flex flex-col justify-end p-6">
               <div className="text-xs text-[#E5A93B] font-medium mb-1">5-Slot Horizontal Squad Auto Battler</div>
               <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#ECE8DF] tracking-tight">
                 Banner Clash
               </h1>
               <p className="text-sm text-[#C7CEDA] mt-2 leading-relaxed max-w-md">
-                Assemble a 5-companion line, merge duplicates to level up trigger abilities, equip provisions, and clash across the dusk bridge.
+                Build a 5-companion battle line from left (backline) to right (Front Lead), merge duplicates, and equip Relics.
               </p>
+              <div className="mt-4 pt-3 border-t border-white/12 grid sm:grid-cols-3 gap-2 text-[11px] text-[#C8D0DF]">
+                <div className="bg-[#12161F]/85 rounded-lg px-2.5 py-2 border border-white/10">
+                  <div className="font-semibold text-[#52E5B0]">1. Order Your Line</div>
+                  <div className="mt-0.5 leading-snug">Rightmost Front Lead fights first — keep buffers behind.</div>
+                </div>
+                <div className="bg-[#12161F]/85 rounded-lg px-2.5 py-2 border border-white/10">
+                  <div className="font-semibold text-[#E5A93B]">2. Merge Duplicates</div>
+                  <div className="mt-0.5 leading-snug">Drop copies together to gain XP &amp; level abilities.</div>
+                </div>
+                <div className="bg-[#12161F]/85 rounded-lg px-2.5 py-2 border border-white/10">
+                  <div className="font-semibold text-[#7CE8FF]">3. Food &amp; Relics</div>
+                  <div className="mt-0.5 leading-snug">Feed 3g provisions, forge 6g Relic Crates, or use Vault Relics.</div>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -1356,6 +1529,7 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
             mode={saveModalMode}
             currentGameData={buildSaveData()}
             onLoadSlot={handleLoadEntry}
+            onResumeCoopRoom={onResumeCoopRoom}
             onClose={() => setSaveModalMode(null)}
           />
         )}
@@ -1508,6 +1682,7 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
           )}
 
           <div className="flex items-center gap-1.5 pl-2 border-l border-white/10">
+            <CosmeticPaletteButton />
             <button
               onClick={() => {
                 sfx.click();
@@ -1607,30 +1782,14 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
       )}
 
       {/* BRIDGE BATTLEGROUND ARENA (flex-1 fits remaining viewport cleanly) */}
-      <div className="relative rounded-2xl overflow-hidden border border-[#F5B742]/30 shadow-[0_18px_48px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,244,204,0.12)] min-h-[210px] lg:flex-1 lg:min-h-0 flex flex-col justify-between p-2.5 sm:p-3">
-        <img
-          src={ASSETS.bannerClashArenaBg}
-          alt="Twilight stone bridge arena flanked by amber braziers and fluttering banners"
-          referrerPolicy="no-referrer"
-          className="absolute inset-0 w-full h-full object-cover scale-[1.01]"
+      <div className={`relative rounded-2xl overflow-hidden border border-[#F5B742]/30 shadow-[0_18px_48px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,244,204,0.12)] min-h-[210px] lg:flex-1 lg:min-h-0 flex flex-col justify-between p-2.5 sm:p-3 ${boardTheme.frameClass}`}>
+        <BoardThemeBackdrop
+          themeId={boardTheme.id}
+          defaultBgUrl={ASSETS.bannerClashArenaBg}
+          defaultAlt="Twilight stone bridge arena flanked by amber braziers and fluttering banners"
+          overlayClassName="bg-gradient-to-t from-[#101318]/86 via-[#101318]/26 to-[#101318]/58"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#101318]/86 via-[#101318]/26 to-[#101318]/58" />
-        <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#101318]/88 to-transparent pointer-events-none" />
-
-        {/* Ambient Twilight Embers */}
-        <div className="pointer-events-none absolute inset-0 overflow-hidden z-[5]">
-          {[14, 28, 46, 62, 77, 88].map((pct, i) => (
-            <span
-              key={i}
-              className="absolute bottom-8 w-1.5 h-1.5 rounded-full bg-[#FFCB63]/80 blur-[0.5px] anim-ember-drift"
-              style={{
-                left: `${pct}%`,
-                animationDelay: `${i * 0.7}s`,
-                animationDuration: `${4.2 + (i % 3) * 0.8}s`,
-              }}
-            />
-          ))}
-        </div>
+        <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#101318]/88 to-transparent pointer-events-none z-[1]" />
 
         {/* Flanking Heraldic Banners */}
         <div className="hidden sm:flex pointer-events-none absolute top-0 left-3 z-[6] flex-col items-center anim-banner-sway">
@@ -1648,16 +1807,31 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
 
         {/* Live Battle Narration Banner + Active Line Synergies */}
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 px-0 sm:px-9">
-          <div className="text-xs font-medium text-[#F4F2ED] bg-[#0D1324]/88 backdrop-blur-sm border border-white/12 px-3.5 py-1.5 rounded-lg shadow-md">
-            {phase === 'SHOP'
-              ? selectedArmoryItemId
-                ? `Click any companion pedestal to equip ${ITEMS[selectedArmoryItemId]?.name ?? 'Vault Gear'}`
-                : selectedShop?.kind === 'unit'
-                ? 'Click an empty pedestal or matching companion to place/merge'
-                : selectedShop?.kind === 'food'
-                ? 'Click a companion to feed this provision'
-                : 'Rightmost pedestal leads the charge · Merge duplicates to heal +2 HP'
-              : currentFrame?.message ?? 'Preparing battle...'}
+          <div className="text-xs font-medium text-[#F4F2ED] bg-[#0D1324]/88 backdrop-blur-sm border border-white/12 px-3.5 py-1.5 rounded-lg shadow-md flex items-center gap-2">
+            <span>
+              {phase === 'SHOP'
+                ? heldRelicId
+                  ? `Holding Relic ${ITEMS[heldRelicId]?.name ?? 'Relic'} — click any companion on the bridge to equip!`
+                  : selectedArmoryItemId
+                  ? `Click any companion pedestal to equip ${ITEMS[selectedArmoryItemId]?.name ?? 'Vault Relic'}`
+                  : selectedPantryFoodId
+                  ? `Click any companion to feed Pantry ${BC_FOOD_BY_ID[selectedPantryFoodId]?.name ?? 'provision'} (0g!)`
+                  : selectedShop?.kind === 'unit'
+                  ? 'Click an empty pedestal (+ Place) or matching ally (Merge +XP)'
+                  : selectedShop?.kind === 'food'
+                  ? 'Click a companion to feed this provision'
+                  : 'Backline (Left) → Front Lead (Right) clashes first · Merge copies to level up'
+                : currentFrame?.message ?? 'Preparing battle...'}
+            </span>
+            {phase === 'SHOP' && heldRelicId && (
+              <button
+                type="button"
+                onClick={cancelHeldRelic}
+                className="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[10px] font-mono text-[#FFE08A] cursor-pointer shrink-0"
+              >
+                Cancel (+6g)
+              </button>
+            )}
           </div>
           <div className="flex items-center gap-2">
             {phase === 'SHOP' && (() => {
@@ -1734,6 +1908,20 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
                 selectedShop?.kind === 'unit' &&
                 unit &&
                 activePlayer.shopUnits[selectedShop.index]?.refId === unit.defId;
+              const isEquipTarget = Boolean((heldRelicId || selectedArmoryItemId) && unit);
+              const isFeedTarget = Boolean((selectedShop?.kind === 'food' || selectedPantryFoodId) && unit);
+              const isPlaceTarget = Boolean(selectedShop?.kind === 'unit' && !unit);
+              const actionCue = isEquipTarget
+                ? heldRelicId
+                  ? 'Equip Relic'
+                  : 'Equip Gear'
+                : isFeedTarget
+                ? 'Feed'
+                : isMatchHighlight
+                ? 'Merge +XP'
+                : isPlaceTarget
+                ? '+ Place'
+                : null;
 
               return (
                 <button
@@ -1742,17 +1930,24 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
                   className={`relative w-[18.5%] max-w-[116px] max-h-[136px] aspect-[5/6] rounded-2xl border p-1.5 flex flex-col items-center justify-between transition-all cursor-pointer backdrop-blur-sm ${
                     isSel
                       ? 'card-gilded -translate-y-2'
-                      : isMatchHighlight
+                      : isEquipTarget
+                      ? 'border-[#7CE8FF] bg-[#162942]/92 shadow-[0_0_16px_rgba(124,232,255,0.28)] -translate-y-1.5'
+                      : isMatchHighlight || isFeedTarget || isPlaceTarget
                       ? 'pair-highlight bg-[#12332B]/90 -translate-y-1.5'
                       : unit
-                      ? 'arena-pedestal-jade hover:-translate-y-1'
+                      ? `arena-pedestal-jade hover:-translate-y-1 ${boardTheme.id !== 'oaken_classic' ? boardTheme.allyTileClass : ''}`
                       : 'bg-[#0D1324]/60 border-dashed border-[#4D5F8A]/65 hover:border-[#F5B742]/75'
                   }`}
                   title={def ? `${def.name} — ${def.trigger}: ${def.abilityDesc}` : 'Empty squad pedestal'}
                 >
                   {slotIdx === 0 && (
-                    <span className="pointer-events-none absolute -top-2.5 px-2 py-0.5 rounded bg-[#0D1324] border border-[#36D399]/60 text-[9px] font-mono font-bold uppercase tracking-wider text-[#52E5B0]">
-                      Lead
+                    <span className="pointer-events-none absolute -top-2.5 px-2 py-0.5 rounded bg-[#0D1324] border border-[#36D399]/60 text-[9px] font-mono font-bold uppercase tracking-wider text-[#52E5B0] whitespace-nowrap">
+                      Front Lead →
+                    </span>
+                  )}
+                  {actionCue && (
+                    <span className="pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-[#0D1324] border border-[#F5B742]/75 text-[9px] font-mono font-bold text-[#FFCB63] whitespace-nowrap shadow">
+                      {actionCue}
                     </span>
                   )}
                   {lockedSlots.includes(slotIdx) && (
@@ -1792,7 +1987,9 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
                         )}
                       </div>
 
-                      <UnitEmblem id={unit.defId} accent={def.accent} size={46} />
+                      <ChampionPedestal sealId={equippedCosmetics?.pedestalSeal}>
+                        <UnitEmblem id={unit.defId} accent={def.accent} size={46} />
+                      </ChampionPedestal>
 
                       <div className="w-full space-y-1">
                         <div className="w-full h-1 bg-[#0C0F14] rounded-full overflow-hidden">
@@ -1808,8 +2005,8 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
                       </div>
                     </BannerUnitTooltip>
                   ) : (
-                    <div className="flex flex-col items-center justify-center h-full text-[10px] text-[#7D869B]">
-                      <span>{slotIdx === 0 ? 'Front' : `Slot ${5 - slotIdx}`}</span>
+                    <div className="flex flex-col items-center justify-center h-full text-[10px] text-[#8E9BB4]">
+                      <span>{slotIdx === 0 ? 'Front Lead →' : slotIdx === 4 ? '← Back' : `Slot ${5 - slotIdx}`}</span>
                     </div>
                   )}
                 </button>
@@ -1837,8 +2034,8 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
                   return (
                     <div
                       key={u.uid}
-                      style={{ borderColor: 'var(--color-team-ally)' }}
-                      className={`relative w-[19%] max-w-[118px] rounded-2xl p-2 arena-pedestal-jade border-2 unit-move-smooth flex flex-col items-center gap-1 ${animClass}`}
+                      style={{ borderColor: boardTheme.id !== 'oaken_classic' ? boardTheme.primaryColor : 'var(--color-team-ally)' }}
+                      className={`relative w-[19%] max-w-[118px] rounded-2xl p-2 arena-pedestal-jade border-2 unit-move-smooth flex flex-col items-center gap-1 ${boardTheme.id !== 'oaken_classic' ? boardTheme.allyTileClass : ''} ${animClass}`}
                     >
                       {fls.map((f, i) => (
                         <div
@@ -1873,7 +2070,9 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
                             </span>
                           )}
                         </div>
-                        <UnitEmblem id={u.defId} accent={u.accent} size={42} />
+                        <ChampionPedestal sealId={equippedCosmetics?.pedestalSeal}>
+                          <UnitEmblem id={u.defId} accent={u.accent} size={42} />
+                        </ChampionPedestal>
                         <div className="w-full flex items-center justify-between text-xs font-mono font-bold tabular-nums">
                           <span className="text-[#F0B64D]">{u.atk}</span>
                           <span className="text-[#E06C75]">{Math.max(0, u.hp)}</span>
@@ -2024,20 +2223,39 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
                   }`}
                 >
                   <Hammer size={11} />
-                  Forge Armory ({getArmoryItemCount(preferences.qol.armory)})
+                  Vault Relics ({getArmoryItemCount(preferences.qol.armory)})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sfx.click();
+                    setShopTrayTab('pantry');
+                  }}
+                  className={`px-2.5 py-0.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                    shopTrayTab === 'pantry' ? 'bg-[#252D3F] text-[#F5C758]' : 'text-[#9BA3B5] hover:text-[#ECE8DF]'
+                  }`}
+                >
+                  <Sparkles size={11} />
+                  Pantry ({Object.values(preferences.qol.pantry).reduce((s, n) => s + (n > 0 ? n : 0), 0)})
                 </button>
               </div>
               <span className="text-[11px] text-[#9BA3B5]">
-                {shopTrayTab === 'armory'
+                {heldRelicId
+                  ? `Click any companion above to equip Relic ${ITEMS[heldRelicId]?.name ?? ''}!`
+                  : shopTrayTab === 'armory'
                   ? selectedArmoryItemId
                     ? 'Now click any squad companion to equip Vault gear'
-                    : 'Select any built/forged Vault item to buff a companion'
+                    : 'Select any forged Vault Relic to equip onto a companion'
+                  : shopTrayTab === 'pantry'
+                  ? selectedPantryFoodId
+                    ? `Click a companion to feed ${BC_FOOD_BY_ID[selectedPantryFoodId]?.name ?? 'provision'} for 0g`
+                    : 'Feed stocked Forge provisions to any companion for 0g'
                   : importedOpponent
                   ? 'Friend Squad Code loaded for next clash!'
-                  : 'Units 3g · Hearth Tonic 4g · Roll 1g (R)'}
+                  : 'Units 3g · Food 3g · Relic Crate 6g · Roll 1g (R)'}
               </span>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 flex-wrap">
               <button
                 type="button"
                 onClick={undoLastAction}
@@ -2054,6 +2272,16 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
                 title="Put highest HP unlocked unit at the frontline"
               >
                 Auto-Order
+              </button>
+              <button
+                type="button"
+                onClick={forgeRelicCrate}
+                disabled={activePlayer.gold < 6 || Boolean(heldRelicId)}
+                className="px-2.5 py-1 rounded-lg bg-[#7CE8FF]/15 hover:bg-[#7CE8FF]/25 disabled:opacity-45 border border-[#7CE8FF]/50 text-[#B5F2FF] text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                title="Spend 6g to forge a random Mythic Vault Relic & equip onto any companion"
+              >
+                <Sparkles size={11} />
+                Relic (6g)
               </button>
               <button
                 onClick={rollShop}
@@ -2076,9 +2304,53 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
                   sfx.click();
                   setSelectedShop(null);
                   setSelectedTeamSlot(null);
+                  setSelectedPantryFoodId(null);
                   setSelectedArmoryItemId((prev) => (prev === itemId ? null : itemId));
                 }}
               />
+            </div>
+          ) : shopTrayTab === 'pantry' ? (
+            <div className="max-h-[120px] overflow-y-auto pr-1">
+              {Object.values(preferences.qol.pantry).every((n) => !n || n <= 0) ? (
+                <div className="py-4 text-center text-xs text-[#9BA3B5] border border-dashed border-white/10 rounded-xl">
+                  Provision Pantry empty — stock provisions in Forge &amp; Vault!
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-1.5">
+                  {BC_FOODS.filter((f) => (preferences.qol.pantry[f.id] ?? 0) > 0).map((food) => {
+                    const qty = preferences.qol.pantry[food.id] ?? 0;
+                    const isSel = selectedPantryFoodId === food.id;
+                    return (
+                      <button
+                        key={food.id}
+                        type="button"
+                        onClick={() => {
+                          sfx.click();
+                          setSelectedShop(null);
+                          setSelectedTeamSlot(null);
+                          setSelectedArmoryItemId(null);
+                          setSelectedPantryFoodId((prev) => (prev === food.id ? null : food.id));
+                        }}
+                        className={`p-2 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2 ${
+                          isSel
+                            ? 'card-gilded -translate-y-0.5'
+                            : 'bg-[#141923] border-white/12 hover:border-[#F5C758]/60'
+                        }`}
+                      >
+                        <div className="w-7 h-7 rounded-lg bg-[#0B0E1A] border border-white/10 flex items-center justify-center shrink-0">
+                          <FoodIcon id={food.id} size={16} color={food.color} />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-bold text-[#F5F1E8] truncate">
+                            {food.name}
+                          </div>
+                          <div className="text-[10px] font-mono text-[#7CECC2]">×{qty} · 0g</div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 min-w-0">
@@ -2315,6 +2587,17 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
               </div>
             </div>
 
+            {lastOutcome.winner === 'a' && (
+              <div className="flex justify-center">
+                <VictoryStampBanner
+                  stampId={equippedCosmetics?.victoryStamp}
+                  size="sm"
+                  animateKey={`bc_rd_${turn}`}
+                  labelOverride={mode === 'versus' ? 'PLAYER 1 VICTORY' : undefined}
+                />
+              </div>
+            )}
+
             {lastOutcome.loserName && (
               <div className="bg-[#231519]/90 border border-[#D95353]/35 rounded-xl p-3.5 text-xs font-mono tabular-nums flex items-center justify-between">
                 <span className="text-[#ECE8DF]">{lastOutcome.loserName} Damage</span>
@@ -2360,9 +2643,18 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
       {phase === 'GAME_OVER' && gameOverInfo && (
         <div className="fixed inset-0 z-50 overlay-scrim flex items-center justify-center p-4 overflow-y-auto">
           <div className="w-full max-w-lg modal-frame rounded-2xl p-6 sm:p-7 text-center space-y-4 anim-toast-in">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-[#E5A93B]/15 border border-[#E5A93B]/40 flex items-center justify-center shadow-[0_0_28px_rgba(229,169,59,0.24)]">
-              <Trophy size={28} className={gameOverInfo.won ? 'text-[#F0BC5A]' : 'text-[#9BA3B5]'} />
-            </div>
+            {gameOverInfo.won ? (
+              <VictoryStampBanner
+                stampId={equippedCosmetics?.victoryStamp}
+                size="md"
+                animateKey={`bc_end_${turn}`}
+                labelOverride={gameOverInfo.title}
+              />
+            ) : (
+              <div className="w-14 h-14 mx-auto rounded-2xl bg-[#E5A93B]/15 border border-[#E5A93B]/40 flex items-center justify-center shadow-[0_0_28px_rgba(229,169,59,0.24)]">
+                <Trophy size={28} className="text-[#9BA3B5]" />
+              </div>
+            )}
             <div>
               <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#ECE8DF]">{gameOverInfo.title}</h2>
               <p className="text-xs sm:text-sm text-[#A6AEC0] mt-1.5 leading-relaxed">{gameOverInfo.subtitle}</p>
@@ -2401,6 +2693,7 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
           mode={saveModalMode}
           currentGameData={buildSaveData()}
           onLoadSlot={handleLoadEntry}
+          onResumeCoopRoom={onResumeCoopRoom}
           onClose={() => setSaveModalMode(null)}
         />
       )}

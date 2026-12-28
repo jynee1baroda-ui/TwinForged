@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeftRight,
   Award,
@@ -11,6 +11,7 @@ import {
   Layers,
   Lock,
   Package,
+  Palette,
   Search,
   Shield,
   Sparkles,
@@ -28,8 +29,11 @@ import {
   QUESTS,
   forgeXpForNextLevel,
   getQuestMetricValue,
+  getRankTier,
   xpForNextLevel,
 } from '../lib/progression';
+import { ASSETS } from '../lib/assets';
+import { OakenCornerRivets, OakenEmbers, OakenHearthGlow } from './OakenAtmosphere';
 import { CRAFTED_ITEMS, ITEMS, RELIC_ITEMS } from '../games/crownHex/data';
 import { ItemId } from '../games/crownHex/types';
 import { RARITY_MARKERS } from '../lib/preferences';
@@ -44,11 +48,13 @@ import {
   computeCollectionBreakdown,
 } from '../lib/packageSystems';
 import { ItemTooltip } from './ItemTooltip';
-import { ItemIcon } from './UnitArt';
+import { FoodIcon, ItemIcon } from './UnitArt';
 import { BuildWorkshopPanel } from './BuildWorkshopPanel';
+import { ShardArmoryPanel } from './ShardArmoryPanel';
+import { BC_FOODS } from '../games/bannerClash/data';
 import { sfx } from '../lib/audio';
 
-type Tab = 'overview' | 'quests' | 'challenges' | 'collection' | 'forge' | 'workshop';
+type Tab = 'overview' | 'quests' | 'challenges' | 'collection' | 'forge' | 'armory' | 'workshop';
 
 interface ProgressionViewProps {
   initialTab?: Tab;
@@ -69,8 +75,12 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({ initialTab = '
     toggleFavoriteItem,
     toggleLockItem,
     toggleFavoriteRecipe,
+    buyPantryItem,
   } = usePlayer();
   const [tab, setTab] = useState<Tab>(initialTab);
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
   const [questFilter, setQuestFilter] = useState<'all' | 'required' | 'optional'>('all');
   const [recipeQuery, setRecipeQuery] = useState('');
   const [recipeSort, setRecipeSort] = useState<'name' | 'rarity' | 'favorite'>('favorite');
@@ -109,41 +119,57 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({ initialTab = '
       : Math.min(100, Math.round((0.36 + relicBonus + masteryBonus) * 100));
 
   const nextMilestone = LEVEL_MILESTONES.find((m) => m.level > progression.level);
+  const rankTier = useMemo(() => getRankTier(progression.level), [progression.level]);
+  const claimableMilestones = useMemo(
+    () =>
+      LEVEL_MILESTONES.filter(
+        (ms) => progression.level >= ms.level && !progression.claimedMilestones.includes(`lv_${ms.level}`)
+      ).length,
+    [progression.claimedMilestones, progression.level]
+  );
+  const claimableQuests = useMemo(
+    () =>
+      QUESTS.filter(
+        (q) => !progression.completedQuests.includes(q.id) && getQuestMetricValue(progression, q.metric) >= q.goal
+      ).length,
+    [progression]
+  );
+  const claimableChallenges = useMemo(
+    () =>
+      STRATEGIC_CHALLENGES.filter(
+        (ch) =>
+          !preferences.qol.claimedChallenges.includes(ch.id) &&
+          (preferences.qol.challengeCounters[ch.counterKey] ?? 0) >= ch.goal
+      ).length,
+    [preferences.qol.challengeCounters, preferences.qol.claimedChallenges]
+  );
 
   const handleForge = (relicMode: boolean, count = 1) => {
     const cost: Partial<Record<MaterialId, number>> = relicMode
       ? { blade: 1, mail: 1, essence: 1 }
       : { blade: 1, rod: 1 };
-    let forgedCount = 0;
-    let lastRes: ReturnType<typeof forgeItem> | null = null;
-    for (let i = 0; i < count; i++) {
-      const res = forgeItem(cost, relicMode);
-      if (!res.ok || !res.forgedItemId) {
-        if (forgedCount === 0) {
-          sfx.error();
-          flash('err', res.error ?? 'Not enough materials.');
-        }
-        break;
-      }
-      forgedCount += 1;
-      lastRes = res;
+    const res = forgeItem(cost, relicMode, count);
+    const forgedIds = res.forgedItemIds ?? (res.forgedItemId ? [res.forgedItemId] : []);
+    if (!res.ok || forgedIds.length === 0) {
+      sfx.error();
+      flash('err', res.error ?? 'Not enough materials.');
+      return;
     }
-    if (forgedCount > 0 && lastRes?.forgedItemId) {
-      sfx.merge();
-      setLastForged({
-        itemId: lastRes.forgedItemId,
-        wasRelic: lastRes.wasRelic,
-        usedPity: lastRes.usedPity,
-      });
-      flash(
-        'ok',
-        forgedCount > 1
-          ? `Bulk forged ${forgedCount}× items! Latest: ${ITEMS[lastRes.forgedItemId]?.name}`
-          : lastRes.usedPity
-            ? `Pity Triggered! Forged ${ITEMS[lastRes.forgedItemId]?.name}!`
-            : `Forged ${ITEMS[lastRes.forgedItemId]?.name}!`
-      );
-    }
+    const latestId = forgedIds[forgedIds.length - 1];
+    sfx.merge();
+    setLastForged({
+      itemId: latestId,
+      wasRelic: res.wasRelic,
+      usedPity: res.usedPity,
+    });
+    flash(
+      'ok',
+      forgedIds.length > 1
+        ? `Bulk forged ${forgedIds.length}× items! Latest: ${ITEMS[latestId]?.name}`
+        : res.usedPity
+          ? `Pity Triggered! Forged ${ITEMS[latestId]?.name}!`
+          : `Forged ${ITEMS[latestId]?.name}!`
+    );
   };
 
   const filteredQuests = useMemo(() => {
@@ -182,62 +208,95 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({ initialTab = '
 
   return (
     <div className="max-w-[1200px] mx-auto px-4 sm:px-8 py-6 space-y-5">
-      {/* Compact Header Strip */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 panel-surface rounded-2xl p-5">
-        <div className="space-y-1 flex-1">
-          <div className="text-xs font-semibold text-[#F5B742] flex flex-wrap items-center gap-2">
-            <span>Account Level {progression.level}</span>
-            <span>·</span>
-            <span>Forge Mastery Lv {progression.forgeLevel}</span>
-            <span>·</span>
-            <span>{progression.shards} Shards</span>
-          </div>
-          <h1 className="font-display text-3xl font-bold text-[#F2EEE4] leading-none">
-            Progression, Quests &amp; Forge
-          </h1>
-          <div className="flex items-center gap-3 pt-1.5 w-full max-w-md">
-            <div className="h-2.5 flex-1 rounded-full bg-[#0B0E1A] overflow-hidden border border-white/10">
-              <div
-                className="h-full bg-gradient-to-r from-[#F5B742] to-[#36D399] transition-all duration-300"
-                style={{ width: `${xpPct}%` }}
-              />
-            </div>
-            <span className="font-mono text-xs text-[#D2D8E4] tabular-nums shrink-0">
-              {progression.xp}/{nextXp} XP ({xpRemaining} left)
-            </span>
-          </div>
-          {nextMilestone && (
-            <div className="text-[11px] text-[#9BA8C7]">
-              Next Unlock: <strong className="text-[#F2EEE4]">Lv {nextMilestone.level} {nextMilestone.title}</strong> — {nextMilestone.rewardText}
-            </div>
-          )}
-        </div>
+      {/* Ornate Hand-Carved Header Banner */}
+      <div className="relative rounded-2xl overflow-hidden border border-[#E7B04B]/48 shadow-[0_20px_50px_rgba(0,0,0,0.62)]">
+        <img
+          src={ASSETS.trophyHallBg}
+          alt=""
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 w-full h-full object-cover opacity-48"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#120B07]/95 via-[#18100A]/84 to-[#120B07]/92" />
+        <OakenHearthGlow variant="left" />
+        <OakenEmbers count={10} tone="gold" />
+        <OakenCornerRivets size="md" />
 
-        <div className="flex flex-wrap items-center gap-1 p-1 bg-[#0B0E1A]/80 border border-white/10 rounded-xl text-xs font-semibold shrink-0">
-          {(
-            [
-              { id: 'overview', label: 'Milestones', icon: Award },
-              { id: 'quests', label: 'Quests', icon: Target },
-              { id: 'challenges', label: 'Challenges', icon: Shield },
-              { id: 'collection', label: 'Collection', icon: Layers },
-              { id: 'forge', label: 'Forge & Vault', icon: Hammer },
-              { id: 'workshop', label: 'Build Workshop', icon: FlaskConical },
-            ] as const
-          ).map((t) => {
-            const Icon = t.icon;
-            return (
-              <button
-                key={t.id}
-                onClick={() => { sfx.click(); setTab(t.id); }}
-                className={`px-3.5 py-2 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-                  tab === t.id ? 'bg-[#F5B742] text-[#11141B]' : 'text-[#9BA8C7] hover:text-[#F2EEE4]'
-                }`}
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-5 sm:p-6">
+          <div className="space-y-1.5 flex-1">
+            <div className="text-xs font-semibold text-[#F5C758] flex flex-wrap items-center gap-2">
+              <span
+                className="px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold uppercase tracking-wider"
+                style={{
+                  backgroundColor: rankTier.accentBg,
+                  borderColor: `${rankTier.color}70`,
+                  color: rankTier.color,
+                }}
               >
-                <Icon size={13} aria-hidden="true" />
-                {t.label}
-              </button>
-            );
-          })}
+                {rankTier.name}
+              </span>
+              <span className="font-mono tabular-nums">Lv {progression.level}</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono tabular-nums text-[#7CE8FF]">Forge Lv {progression.forgeLevel}</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono tabular-nums text-[#7CECC2]">{progression.shards} Shards</span>
+            </div>
+            <h1 className="font-display text-3xl sm:text-4xl font-bold text-[#FFF4DC] oaken-title-carved leading-none">
+              Progression, Quests &amp; Forge
+            </h1>
+            <div className="flex items-center gap-3 pt-1.5 w-full max-w-md">
+              <div className="h-2.5 flex-1 rounded-full bg-black/55 overflow-hidden border border-[#E7B04B]/28">
+                <div
+                  className="h-full bg-gradient-to-r from-[#DA9424] via-[#F5C758] to-[#36D399] transition-all duration-300"
+                  style={{ width: `${xpPct}%` }}
+                />
+              </div>
+              <span className="font-mono text-xs text-[#EADCC4] tabular-nums shrink-0">
+                {progression.xp}/{nextXp} XP ({xpRemaining} left)
+              </span>
+            </div>
+            {nextMilestone && (
+              <div className="text-[11px] text-[#CBBBA0]">
+                Next Unlock: <strong className="text-[#FFF4DC]">Lv {nextMilestone.level} {nextMilestone.title}</strong> — {nextMilestone.rewardText}
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-[#140D09]/88 border border-[#E7B04B]/28 rounded-xl text-xs font-semibold shrink-0">
+            {(
+              [
+                { id: 'overview', label: 'Milestones', icon: Award, count: claimableMilestones },
+                { id: 'quests', label: 'Quests', icon: Target, count: claimableQuests },
+                { id: 'challenges', label: 'Challenges', icon: Shield, count: claimableChallenges },
+                { id: 'collection', label: 'Collection', icon: Layers, count: 0 },
+                { id: 'forge', label: 'Forge & Vault', icon: Hammer, count: 0 },
+                { id: 'armory', label: 'Shard Armory', icon: Palette, count: 0 },
+                { id: 'workshop', label: 'Build Workshop', icon: FlaskConical, count: 0 },
+              ] as const
+            ).map((t) => {
+              const Icon = t.icon;
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => { sfx.parchment(); setTab(t.id); }}
+                  className={`px-3.5 py-2 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
+                    tab === t.id ? 'bg-[#F5C758] text-[#140E08]' : 'text-[#CBBBA0] hover:text-[#FFF4DC]'
+                  }`}
+                >
+                  <Icon size={13} aria-hidden="true" />
+                  <span>{t.label}</span>
+                  {t.count > 0 && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full font-mono text-[10px] leading-none font-bold ${
+                        tab === t.id ? 'bg-[#140E08] text-[#F5C758]' : 'oaken-wax-seal text-[#FFE9AA]'
+                      }`}
+                    >
+                      {t.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -321,29 +380,41 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({ initialTab = '
               const reached = progression.level >= ms.level;
               const claimed = progression.claimedMilestones.includes(`lv_${ms.level}`);
               return (
-                <div
+                  <div
                   key={ms.level}
-                  className={`card-surface rounded-xl p-4 space-y-2.5 flex flex-col justify-between ${
-                    reached && !claimed ? 'border-[#F5B742]/70' : ''
+                  className={`relative rounded-xl p-4 space-y-2.5 flex flex-col justify-between transition-all ${
+                    reached && !claimed
+                      ? 'oaken-frame-ornate oaken-shimmer'
+                      : claimed
+                      ? 'oaken-plaque border-[#58E0AC]/42'
+                      : 'oaken-plaque opacity-88'
                   }`}
                 >
-                  <div className="space-y-1">
+                  <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-bold text-[#F5B742]">
+                      <span className="font-mono text-xs font-bold text-[#F5C758]">
                         Level {ms.level}
                       </span>
                       {claimed ? (
-                        <span className="text-[11px] font-semibold text-[#36D399] inline-flex items-center gap-1">
-                          <CheckCircle2 size={12} /> [CLAIMED]
+                        <span className="text-[11px] font-semibold text-[#58E0AC] inline-flex items-center gap-1">
+                          <CheckCircle2 size={12} /> Claimed
                         </span>
                       ) : reached ? (
-                        <span className="text-[11px] font-semibold text-[#FFCB63]">[READY]</span>
+                        <span className="px-2 py-0.5 rounded-full oaken-wax-seal text-[10px] font-bold text-[#FFE9AA]">
+                          Ready
+                        </span>
                       ) : (
-                        <span className="text-[11px] text-[#7D8BA8]">[LOCKED]</span>
+                        <span className="text-[11px] text-[#9B8C76]">Locked</span>
                       )}
                     </div>
-                    <h3 className="font-display text-xl font-bold text-[#F2EEE4]">{ms.title}</h3>
-                    <p className="text-xs text-[#9BA8C7]">{ms.rewardText}</p>
+                    <h3 className="font-display text-xl font-bold text-[#FFF4DC]">{ms.title}</h3>
+                    <p className="text-xs text-[#C7B79D]">{ms.rewardText}</p>
+                    {ms.unlockTitle && (
+                      <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#F5C758]/14 border border-[#F5C758]/36 text-[10px] font-mono text-[#FFE4A6]">
+                        <Sparkles size={10} />
+                        Title: {ms.unlockTitle}
+                      </div>
+                    )}
                   </div>
                   {reached && !claimed && (
                     <button
@@ -398,7 +469,16 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({ initialTab = '
               const claimed = progression.completedQuests.includes(q.id);
               const isReq = q.category === 'combat' || q.category === 'forge';
               return (
-                <div key={q.id} className="card-surface rounded-xl p-4 space-y-2.5">
+                <div
+                  key={q.id}
+                  className={`rounded-xl p-4 space-y-2.5 transition-all ${
+                    done && !claimed
+                      ? 'oaken-frame-ornate oaken-shimmer'
+                      : claimed
+                      ? 'oaken-plaque border-[#58E0AC]/42'
+                      : 'oaken-plaque'
+                  }`}
+                >
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="text-[10px] font-mono font-semibold uppercase tracking-wide flex items-center gap-2">
@@ -467,7 +547,16 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({ initialTab = '
               const done = cur >= ch.goal;
               const claimed = preferences.qol.claimedChallenges.includes(ch.id);
               return (
-                <div key={ch.id} className="card-surface rounded-xl p-4 space-y-2.5 flex flex-col justify-between">
+                <div
+                  key={ch.id}
+                  className={`rounded-xl p-4 space-y-2.5 flex flex-col justify-between transition-all ${
+                    done && !claimed
+                      ? 'oaken-frame-ornate oaken-shimmer'
+                      : claimed
+                      ? 'oaken-plaque border-[#58E0AC]/42'
+                      : 'oaken-plaque'
+                  }`}
+                >
                   <div className="space-y-2">
                     <div className="flex items-start justify-between gap-2">
                       <div>
@@ -867,6 +956,61 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({ initialTab = '
             </div>
           </div>
 
+          {/* Banner Clash Provision Pantry */}
+          <div className="panel-surface rounded-xl p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles size={16} className="text-[#36D399]" />
+                <h3 className="text-sm font-bold text-[#F2EEE4]">
+                  Banner Clash Provision Pantry
+                </h3>
+              </div>
+              <span className="text-[11px] font-mono text-[#7CECC2]">
+                {Object.values(preferences.qol.pantry).reduce((s, n) => s + (n > 0 ? n : 0), 0)} stocked · 15 Shards each
+              </span>
+            </div>
+            <p className="text-[11px] text-[#9BA8C7]">
+              Stock battle provisions here and feed them straight to any companion from the <strong className="text-[#F2EEE4]">Pantry</strong> tab in Banner Clash at zero gold cost.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {BC_FOODS.map((food) => {
+                const qty = preferences.qol.pantry[food.id] ?? 0;
+                return (
+                  <div key={food.id} className="card-surface rounded-xl p-3 flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-9 h-9 rounded-lg bg-[#0B0E1A] border border-white/12 flex items-center justify-center shrink-0">
+                        <FoodIcon id={food.id} size={20} color={food.color} />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[#F2EEE4] truncate">
+                          {food.name}{' '}
+                          <span className="font-mono text-[#F5B742]">×{qty}</span>
+                        </div>
+                        <div className="text-[10px] text-[#9BA8C7] truncate">{food.description}</div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const res = buyPantryItem(food.id, 15);
+                        if (res.ok) {
+                          sfx.buy();
+                          flash('ok', `Stocked +1 ${food.name} into your Provision Pantry.`);
+                        } else {
+                          sfx.error();
+                          flash('err', res.error ?? 'Not enough Shards.');
+                        }
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-[#36D399]/14 hover:bg-[#36D399]/24 border border-[#36D399]/40 text-[10px] font-semibold text-[#7CECC2] whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      +1 · 15S
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Battle Armory & Target Equipment Tracker */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div className="panel-surface rounded-xl p-5 space-y-3">
@@ -1216,6 +1360,8 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({ initialTab = '
           </div>
         </div>
       )}
+
+      {tab === 'armory' && <ShardArmoryPanel />}
 
       {tab === 'workshop' && <BuildWorkshopPanel />}
     </div>

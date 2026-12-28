@@ -80,8 +80,8 @@ export const BattleArmoryPanel: React.FC<BattleArmoryPanelProps> = ({
       {entries.length === 0 ? (
         <div className="text-[11px] text-[#9BA8C7] py-3 px-2.5 text-center bg-[#0B0E1A]/55 rounded-xl border border-dashed border-white/12 leading-relaxed">
           <Hammer size={16} className="mx-auto mb-1 text-[#F5B742]/70" />
-          No built or forged gear in your Vault yet. Forge weapons in{' '}
-          <strong className="text-[#F2EEE4]">Forge &amp; Vault</strong> to equip them here in battle!
+          No gear in your Vault yet. Visit{' '}
+          <strong className="text-[#F2EEE4]">Forge &amp; Vault</strong> in the Guildhall to craft weapons &amp; Mythic Relics!
         </div>
       ) : (
         <div className={`grid gap-1.5 ${compact ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2'}`}>
@@ -133,11 +133,11 @@ export const BattleArmoryPanel: React.FC<BattleArmoryPanelProps> = ({
                     {canDeploy
                       ? isSel
                         ? game === 'banner-clash'
-                          ? 'Click unit to equip!'
-                          : 'Click Deploy'
+                          ? 'Now click any companion!'
+                          : 'Held — click hero to equip!'
                         : game === 'banner-clash'
-                          ? 'Click to select → unit'
-                          : 'Click to pull to Stash'
+                          ? 'Click to select → click unit'
+                          : 'Click to equip on hero'
                       : `${getItemRecommendedRoles(itemId)}`}
                   </div>
                 </button>

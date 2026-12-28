@@ -1,27 +1,48 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
+  Calendar,
+  CheckCircle2,
   Flame,
   FolderOpen,
   Hammer,
+  HelpCircle,
+  Palette,
   Play,
+  Sparkles,
   Swords,
   Trophy,
   Users,
 } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import { ASSETS } from '../lib/assets';
-import { xpForNextLevel } from '../lib/progression';
+import {
+  DailyChallengeInfo,
+  getTimeUntilNextDailyReset,
+  getTodayDailyChallenge,
+  isDailyChallengeCompleted,
+} from '../lib/dailyChallenge';
+import { getBoardTheme, getPedestalSeal, getVictoryStamp } from '../lib/cosmetics';
+import { getRankTier, xpForNextLevel } from '../lib/progression';
 import { PersistentStats, SaveSlotEntry } from '../lib/storage';
+import { OakenCornerRivets, OakenDivider, OakenEmbers, OakenHearthGlow } from './OakenAtmosphere';
+import { UnitEmblem } from './UnitArt';
+import { ChampionPedestal } from './VictoryStampBanner';
 
 interface LobbyViewProps {
   stats: PersistentStats;
   hasAnySave: boolean;
   latestSave: SaveSlotEntry | null;
+  claimableRewardsCount: number;
   onLaunchCrownHex: (mode?: 'solo' | 'versus' | 'siege' | 'ladder') => void;
+  onLaunchDailyRun: (daily: DailyChallengeInfo) => void;
   onLaunchBannerClash: (mode?: 'solo' | 'versus' | 'gauntlet') => void;
   onLaunchRelicBlitz: () => void;
   onOpenLoadModal: () => void;
   onOpenCoopHub: () => void;
+  onOpenCommunity: () => void;
+  onOpenForge: () => void;
+  onOpenArmory: () => void;
+  onOpenGuide: () => void;
   onResumeLatest: () => void;
 }
 
@@ -29,29 +50,47 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   stats,
   hasAnySave,
   latestSave,
+  claimableRewardsCount,
   onLaunchCrownHex,
+  onLaunchDailyRun,
   onLaunchBannerClash,
   onLaunchRelicBlitz,
   onOpenLoadModal,
   onOpenCoopHub,
+  onOpenCommunity,
+  onOpenForge,
+  onOpenArmory,
+  onOpenGuide,
   onResumeLatest,
 }) => {
-  const { progression } = usePlayer();
+  const { progression, preferences } = usePlayer();
   const nextXp = xpForNextLevel(progression.level);
   const xpPct = Math.min(100, Math.round((progression.xp / nextXp) * 100));
+  const rankTier = useMemo(() => getRankTier(progression.level), [progression.level]);
+  const daily = useMemo(() => getTodayDailyChallenge(), []);
+  const dailyDone = useMemo(() => isDailyChallengeCompleted(daily.dateKey), [daily.dateKey]);
+  const resetIn = useMemo(() => getTimeUntilNextDailyReset(), []);
+  const isNewPlayer =
+    stats.crownHexGames + stats.bannerClashGames + stats.relicBlitzRuns === 0 && !hasAnySave;
+  const equippedBoard = getBoardTheme(preferences.qol.equippedCosmetics?.boardTheme);
+  const equippedSeal = getPedestalSeal(preferences.qol.equippedCosmetics?.pedestalSeal);
+  const equippedStamp = getVictoryStamp(preferences.qol.equippedCosmetics?.victoryStamp);
 
   return (
     <div className="max-w-[1380px] mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-5">
-      {/* Cinematic Guildhall Hero Banner */}
-      <section className="relative rounded-2xl overflow-hidden border border-[#E7B04B]/32 shadow-[0_22px_54px_rgba(0,0,0,0.58)]">
+      {/* Cinematic Hand-Carved Oaken Guildhall Hero Banner */}
+      <section className="relative rounded-2xl overflow-hidden border border-[#E7B04B]/48 shadow-[0_24px_58px_rgba(0,0,0,0.68)]">
         <img
           src={ASSETS.forgeLobbyBg}
           alt="Twinforge Arena candlelit guildhall war table"
           referrerPolicy="no-referrer"
-          className="absolute inset-0 w-full h-full object-cover opacity-55"
+          className="absolute inset-0 w-full h-full object-cover opacity-68"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#0A0D14]/94 via-[#0E131D]/82 to-[#0A0D14]/76" />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0A0D14]/90 via-transparent to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#120B07]/94 via-[#170F0A]/78 to-[#120B07]/76" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#100A06]/92 via-transparent to-transparent" />
+        <OakenHearthGlow variant="left" />
+        <OakenEmbers count={14} tone="amber" />
+        <OakenCornerRivets size="md" />
 
         <div className="relative z-10 px-6 sm:px-8 py-7 sm:py-9 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="flex items-start sm:items-center gap-5 min-w-0">
@@ -59,17 +98,30 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               src={ASSETS.crestTwinforge}
               alt="Twinforge Arena hexagonal brass crest"
               referrerPolicy="no-referrer"
-              className="hidden sm:block w-20 h-20 rounded-xl object-cover border border-[#E7B04B]/55 shrink-0 shadow-[0_12px_30px_rgba(0,0,0,0.65)]"
+              className="hidden sm:block w-22 h-22 rounded-2xl object-cover oaken-rune-ring shrink-0"
             />
             <div className="space-y-2 min-w-0">
-              <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#C8CFD9]">
-                <span className="text-[#F4C86A] font-semibold">Twinforge Guildhall</span>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono tabular-nums">Lv {progression.level}</span>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#D8CBB3]">
+                <span
+                  className="px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold uppercase tracking-wider"
+                  style={{
+                    backgroundColor: rankTier.accentBg,
+                    borderColor: `${rankTier.color}70`,
+                    color: rankTier.color,
+                  }}
+                >
+                  {rankTier.name}
+                </span>
+                {preferences.qol.activeTitle && (
+                  <span className="px-2 py-0.5 rounded-full oaken-wax-seal text-[10px] font-semibold text-[#FFE9AA]">
+                    {preferences.qol.activeTitle}
+                  </span>
+                )}
+                <span className="font-mono tabular-nums text-[#F5C758]">Lv {progression.level}</span>
                 <span aria-hidden="true">·</span>
                 <span className="text-[#7CECC2] font-mono tabular-nums">{progression.shards} Shards</span>
               </div>
-              <h1 className="font-display text-3xl sm:text-4xl lg:text-[40px] font-bold text-[#F5F1E8] leading-[1.12] max-w-2xl text-balance drop-shadow-md">
+              <h1 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-bold text-[#FFF4DC] oaken-title-carved leading-[1.1] max-w-2xl text-balance">
                 Command the war table across three distinct arenas.
               </h1>
               <div className="flex items-center gap-3 pt-1 max-w-sm">
@@ -83,6 +135,33 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                   {progression.xp}/{nextXp} XP
                 </span>
               </div>
+              <button
+                type="button"
+                onClick={onOpenArmory}
+                className="pt-1 flex flex-wrap items-center gap-2.5 text-[11px] text-[#D8CBB3] hover:text-[#FFF4DC] cursor-pointer text-left group"
+                title="Click to open Shard Armory and customize your Board, Pedestal Seal & Victory Stamp"
+              >
+                <img
+                  src={equippedBoard.boardBgUrl ?? ASSETS.crownHexArenaBg}
+                  alt={equippedBoard.name}
+                  referrerPolicy="no-referrer"
+                  className="w-7 h-5 rounded border border-white/20 object-cover shrink-0"
+                />
+                <span>
+                  Board <strong style={{ color: equippedBoard.primaryColor }}>{equippedBoard.name}</strong>
+                </span>
+                <span aria-hidden="true" className="text-[#6F6454]">·</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <ChampionPedestal sealId={equippedSeal.id}>
+                    <UnitEmblem id="iron_guard" accent={equippedSeal.primaryColor} size={16} />
+                  </ChampionPedestal>
+                  <strong style={{ color: equippedSeal.primaryColor }}>{equippedSeal.name}</strong>
+                </span>
+                <span aria-hidden="true" className="text-[#6F6454]">·</span>
+                <span>
+                  Stamp <strong style={{ color: equippedStamp.primaryColor }}>{equippedStamp.name}</strong>
+                </span>
+              </button>
             </div>
           </div>
 
@@ -97,11 +176,11 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               </button>
             ) : (
               <button
-                onClick={() => onLaunchCrownHex('solo')}
+                onClick={() => (isNewPlayer ? onLaunchRelicBlitz() : onLaunchCrownHex('solo'))}
                 className="retro-cta py-2.5 px-5 rounded-xl text-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
               >
                 <Play size={15} />
-                Quick Play
+                {isNewPlayer ? 'Start First Run' : 'Quick Play'}
               </button>
             )}
             <button
@@ -111,32 +190,158 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               <FolderOpen size={14} className="text-[#E7B04B]" />
               {hasAnySave ? 'Saved Matches' : 'Load Match'}
             </button>
+            <button
+              onClick={onOpenArmory}
+              className="py-2.5 px-4 rounded-xl bg-[#141923]/90 border border-[#7CECC2]/35 hover:border-[#7CECC2]/75 text-[#D8FFF1] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+              title="Spend Shards on Board Themes, Pedestal Seals & Victory Stamps"
+            >
+              <Palette size={14} className="text-[#7CECC2]" />
+              Shard Armory
+            </button>
           </div>
         </div>
       </section>
 
-      {/* Live 2v2 Double Board Spotlight */}
-      <section className="coop-dual-glow rounded-2xl px-5 sm:px-6 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-          <div className="w-11 h-11 rounded-xl bg-[#0D121D] border border-[#E7B04B]/45 flex items-center justify-center text-[#F4C86A] shrink-0">
-            <Users size={20} />
-          </div>
-          <div className="space-y-0.5 min-w-0">
-            <div className="text-xs font-semibold text-[#F4C86A]">
-              Live 2v2 Double Board Co-op · 12×6 Combined Arena
+      {/* Actionable Next Goal Strip (Claimable Rewards OR First-Run Recommendation) */}
+      {(claimableRewardsCount > 0 || isNewPlayer) && (
+        <section
+          className={`rounded-2xl px-5 py-3.5 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+            claimableRewardsCount > 0
+              ? 'bg-[#291F11]/85 border-[#F5C758]/50'
+              : 'bg-[#10222A]/85 border-[#7CE8FF]/40'
+          }`}
+        >
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
+            {claimableRewardsCount > 0 ? (
+              <Sparkles size={18} className="text-[#F5C758] shrink-0 mt-0.5 sm:mt-0" />
+            ) : (
+              <HelpCircle size={18} className="text-[#7CE8FF] shrink-0 mt-0.5 sm:mt-0" />
+            )}
+            <div className="text-xs leading-relaxed">
+              {claimableRewardsCount > 0 ? (
+                <>
+                  <strong className="text-[#FFE4A6]">
+                    {claimableRewardsCount} {claimableRewardsCount === 1 ? 'reward ready' : 'rewards ready'} to claim
+                  </strong>{' '}
+                  <span className="text-[#D4CAB5]">
+                    — completed quests, milestones, or strategic challenges are waiting in your Forge.
+                  </span>
+                </>
+              ) : (
+                <>
+                  <strong className="text-[#B8F0FF]">New Commander tip:</strong>{' '}
+                  <span className="text-[#C6D4E0]">
+                    Try <strong>Relic Blitz (~5 min)</strong> first to learn weapon fusion and combat fast, or open the quick guide anytime.
+                  </span>
+                </>
+              )}
             </div>
-            <p className="text-xs text-[#C6D0DF] leading-relaxed">
-              Team up with a friend online (or an AI ally) on a shared battlefield, send gold, heal your team, and resume saved rooms anytime.
-            </p>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {claimableRewardsCount > 0 ? (
+              <button
+                type="button"
+                onClick={onOpenForge}
+                className="retro-cta py-2 px-4 rounded-xl text-xs font-semibold whitespace-nowrap cursor-pointer"
+              >
+                Claim in Forge
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={onOpenGuide}
+                  className="py-2 px-3 rounded-xl bg-[#141A2E] border border-white/15 hover:border-[#7CE8FF]/60 text-xs font-semibold text-[#F5F1E8] whitespace-nowrap cursor-pointer"
+                >
+                  Open Guide
+                </button>
+                <button
+                  type="button"
+                  onClick={onLaunchRelicBlitz}
+                  className="retro-cta py-2 px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap cursor-pointer"
+                >
+                  Try Relic Blitz
+                </button>
+              </>
+            )}
+          </div>
+        </section>
+      )}
+
+      <OakenDivider label="Co-op & Daily Challenge" />
+
+      {/* Live 2v2 Double Board + Daily Seeded Challenge Spotlights */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="relative lg:col-span-7 oaken-plaque rounded-2xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-[#E7B04B]/42">
+          <OakenCornerRivets size="sm" />
+          <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+            <div className="w-11 h-11 rounded-xl bg-[#0D121D] border border-[#E7B04B]/45 flex items-center justify-center text-[#F4C86A] shrink-0">
+              <Users size={20} />
+            </div>
+            <div className="space-y-0.5 min-w-0">
+              <div className="text-xs font-semibold text-[#F4C86A]">
+                Live 2v2 Double Board Co-op · Familiar 6×6 Prep
+              </div>
+              <p className="text-xs text-[#C6D0DF] leading-relaxed">
+                Draft on your own 6×6 Crown Hex board alongside a live friend, then merge onto the 12×6 battlefield. Autosaves every round — resume anytime from Saved Matches.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap sm:flex-col gap-1.5 shrink-0">
+            <button
+              onClick={onOpenCoopHub}
+              className="py-2 px-4 rounded-xl bg-[#121926] border border-[#7CE8FF]/45 hover:border-[#7CE8FF]/85 hover:bg-[#192336] text-[#B8F0FF] text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+            >
+              <Users size={13} className="text-[#7CE8FF]" />
+              Co-op &amp; Invite Links
+            </button>
+            <button
+              onClick={onOpenCommunity}
+              className="py-1.5 px-3 rounded-xl bg-[#121926]/80 border border-white/12 hover:border-[#36D399]/60 text-[#9DF2D1] text-[11px] font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer transition-colors"
+            >
+              <Trophy size={12} className="text-[#36D399]" />
+              Leaderboards &amp; Builds
+            </button>
           </div>
         </div>
-        <button
-          onClick={onOpenCoopHub}
-          className="py-2.5 px-5 rounded-xl bg-[#121926] border border-[#7CE8FF]/45 hover:border-[#7CE8FF]/85 hover:bg-[#192336] text-[#B8F0FF] text-xs font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-colors shrink-0"
-        >
-          <Users size={14} className="text-[#7CE8FF]" />
-          Open Co-op &amp; Invite Links
-        </button>
+
+        <div className="lg:col-span-5 panel-surface rounded-2xl px-5 py-4 border border-[#F5C758]/35 flex flex-col justify-between gap-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-0.5 min-w-0">
+              <div className="text-[11px] font-mono text-[#F5C758] inline-flex items-center gap-1.5">
+                <Calendar size={12} />
+                Daily Challenge · {daily.displayDate} · Resets in {resetIn}
+              </div>
+              <div className="font-display text-lg font-bold text-[#F5F1E8] leading-tight">
+                {daily.modifier.name}{' '}
+                <span className="text-xs font-sans font-semibold" style={{ color: daily.modifier.accent }}>
+                  ({daily.modifier.tagline})
+                </span>
+              </div>
+              <p className="text-[11px] text-[#B4BECE] leading-snug">
+                {daily.modifier.description}
+              </p>
+            </div>
+            {dailyDone ? (
+              <span className="font-mono text-[10px] text-[#7CECC2] bg-[#36D399]/16 border border-[#36D399]/40 rounded-lg px-2 py-1 shrink-0 inline-flex items-center gap-1">
+                <CheckCircle2 size={11} />
+                Claimed
+              </span>
+            ) : (
+              <span className="font-mono text-[10px] text-[#FFE4A6] bg-[#E7B04B]/16 border border-[#E7B04B]/40 rounded-lg px-2 py-1 shrink-0 tabular-nums">
+                +{daily.modifier.bonusShards}S
+              </span>
+            )}
+          </div>
+          <button
+            onClick={() => onLaunchDailyRun(daily)}
+            className="retro-cta w-full py-2 px-4 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <Flame size={13} />
+            {dailyDone ? 'Replay Daily Run' : 'Play Daily Run'}
+          </button>
+        </div>
       </section>
 
       {/* Three Arena Showcase Cards */}
@@ -145,8 +350,12 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         <article className="card-surface rounded-2xl overflow-hidden flex flex-col group">
           <div className="relative h-52 overflow-hidden">
             <img
-              src={ASSETS.crownHexCard}
-              alt="Crown Hex miniature champions on an obsidian and brass tactical board"
+              src={
+                equippedBoard.id !== 'oaken_classic' && equippedBoard.boardBgUrl
+                  ? equippedBoard.boardBgUrl
+                  : ASSETS.crownHexCard
+              }
+              alt={`Crown Hex miniature champions on ${equippedBoard.name} tactical board`}
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.05]"
             />
@@ -276,7 +485,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 Relic Blitz
               </h2>
               <span className="font-mono text-[11px] text-[#7CE8FF] tabular-nums whitespace-nowrap">
-                5-Wave Trial
+                {stats.relicBlitzBestWave > 0 ? `Best Wave ${stats.relicBlitzBestWave}` : '5-Wave + Endless'}
               </span>
             </div>
           </div>

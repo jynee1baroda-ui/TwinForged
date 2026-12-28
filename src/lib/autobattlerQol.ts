@@ -419,7 +419,10 @@ export const BANNER_PERK_COMPAT_HINT: Record<BcPerk, string> = {
 };
 
 export function getArmoryItemCount(armory: Record<string, number>): number {
-  return Object.values(armory).reduce((sum, q) => sum + (q > 0 ? q : 0), 0);
+  return Object.entries(armory).reduce(
+    (sum, [id, q]) => sum + (q > 0 && Boolean(ITEMS[id as ItemId]) ? q : 0),
+    0
+  );
 }
 
 export function getItemRecommendedRoles(itemId: ItemId): string {

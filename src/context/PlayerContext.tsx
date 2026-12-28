@@ -58,7 +58,7 @@ import {
 } from '../lib/preferences';
 import { ITEMS, RELIC_ITEMS } from '../games/crownHex/data';
 import { sfx } from '../lib/audio';
-import { MatchRecord, SaveSlotEntry, clearLocalPlayerCache } from '../lib/storage';
+import { MatchRecord, SaveSlotEntry, clearLocalPlayerCache, loadStats } from '../lib/storage';
 import { ItemId, StarRank } from '../games/crownHex/types';
 import {
   ACHIEVEMENT_DEFS,
@@ -69,6 +69,12 @@ import {
   computeCollectionBreakdown,
   getUnitMasteryInfo,
 } from '../lib/packageSystems';
+import {
+  AnyCosmeticId,
+  COSMETIC_BY_ID,
+  CosmeticCategory,
+  normalizeUnlockedCosmetics,
+} from '../lib/cosmetics';
 
 const ACTIVE_UID_KEY = 'twinforge_active_uid_v1';
 
@@ -128,6 +134,11 @@ interface PlayerContextValue {
   buildRecipeItem: (itemId: ItemId) => { ok: boolean; error?: string };
   consumeArmoryItem: (itemId: ItemId) => boolean;
   refundArmoryItem: (itemId: ItemId) => void;
+  consumePantryItem: (foodId: string) => boolean;
+  refundPantryItem: (foodId: string) => void;
+  buyPantryItem: (foodId: string, shardCost?: number) => { ok: boolean; error?: string };
+  retryCloudSync: () => void;
+  grantBonusShards: (amount: number, reason?: string) => void;
   setTargetItemId: (itemId: string | null) => void;
   tradeMaterial: (mode: 'buy' | 'sell', materialId: MaterialId, qty?: number) => {
     ok: boolean;
@@ -160,6 +171,9 @@ interface PlayerContextValue {
   recordFormationPerformance: (name: string, won: boolean) => void;
   setProfilePrivacy: (mode: 'private' | 'public') => void;
   setActiveTitle: (title: string | null) => void;
+  unlockCosmetic: (cosmeticId: string) => { ok: boolean; error?: string };
+  equipCosmetic: (category: CosmeticCategory, cosmeticId: AnyCosmeticId) => { ok: boolean; error?: string };
+  syncAchievements: () => void;
   syncSaveSlot: (entry: SaveSlotEntry) => void;
   backupSaveSlot: (entry: SaveSlotEntry, reason: 'new-game' | 'overwrite' | 'manual' | 'migration') => void;
   deleteCloudSlot: (slotId: string) => void;
@@ -184,9 +198,16 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   });
   const [sync, setSync] = useState<SyncSnapshot>(() => getCloudSyncSnapshot());
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
+  const progressionRef = React.useRef<PlayerProgression>(progression);
+  const preferencesRef = React.useRef<PlayerPreferences>(preferences);
 
-  // Keep DOM tokens and Web Audio buses synchronized whenever preferences change
+  // Keep DOM tokens, refs, and Web Audio buses synchronized whenever state changes
   useEffect(() => {
+    progressionRef.current = progression;
+  }, [progression]);
+
+  useEffect(() => {
+    preferencesRef.current = preferences;
     applyPreferencesToDom(preferences);
     sfx.syncSettings(preferences.audio);
   }, [preferences]);
@@ -278,17 +299,53 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const commitProgression = useCallback(
     (next: PlayerProgression) => {
+      progressionRef.current = next;
       setProgression(next);
       queueCloudProfileSave(user, next);
     },
     [user]
   );
 
+  const retryCloudSync = useCallback(() => {
+    if (!user) {
+      showBanner('Sign in with Google to sync your cloud vault.');
+      return;
+    }
+    queueCloudProfileSave(user, progressionRef.current);
+    showBanner('Retrying cloud sync...');
+  }, [showBanner, user]);
+
+  const grantBonusShards = useCallback(
+    (amount: number, reason?: string) => {
+      const safeAmount = Math.max(0, Math.min(500, Math.floor(amount)));
+      if (safeAmount <= 0) return;
+      const next = cloneProgression(progressionRef.current);
+      next.shards += safeAmount;
+      next.saveVersion += 1;
+      const withAch = evaluateAchievementsRef.current
+        ? evaluateAchievementsRef.current(next, preferencesRef.current.qol)
+        : next;
+      commitProgression(withAch);
+      notify('xpGain', reason ? `${reason} (+${safeAmount} Shards)` : `+${safeAmount} Bonus Shards!`);
+    },
+    [commitProgression, notify]
+  );
+
   const signIn = useCallback(async () => {
     try {
       await signInWithGoogle();
-    } catch {
-      showBanner('Sign-in was cancelled or blocked. You can retry anytime.');
+    } catch (error) {
+      console.error('Google sign-in failed:', error);
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error
+          ? String((error as { code: unknown }).code)
+          : '';
+      showBanner(
+        code
+          ? `Sign-in failed (${code}). Check the error message and retry.`
+          : 'Sign-in was cancelled or blocked. You can retry anytime.'
+      );
+      throw error;
     }
   }, [showBanner]);
 
@@ -300,39 +357,36 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const updatePreferences = useCallback(
     (patch: Partial<PlayerPreferences>) => {
-      setPreferences((prev) => {
-        const merged = savePreferences({
-          ...prev,
-          ...patch,
-          visual: { ...prev.visual, ...(patch.visual ?? {}) },
-          audio: { ...prev.audio, ...(patch.audio ?? {}) },
-          motor: {
-            ...prev.motor,
-            ...(patch.motor ?? {}),
-            keybinds: { ...prev.motor.keybinds, ...(patch.motor?.keybinds ?? {}) },
+      const prev = preferencesRef.current;
+      const merged = savePreferences({
+        ...prev,
+        ...patch,
+        visual: { ...prev.visual, ...(patch.visual ?? {}) },
+        audio: { ...prev.audio, ...(patch.audio ?? {}) },
+        motor: {
+          ...prev.motor,
+          ...(patch.motor ?? {}),
+          keybinds: { ...prev.motor.keybinds, ...(patch.motor?.keybinds ?? {}) },
+        },
+        cognitive: { ...prev.cognitive, ...(patch.cognitive ?? {}) },
+        notifications: {
+          ...prev.notifications,
+          ...(patch.notifications ?? {}),
+          categories: {
+            ...prev.notifications.categories,
+            ...(patch.notifications?.categories ?? {}),
           },
-          cognitive: { ...prev.cognitive, ...(patch.cognitive ?? {}) },
-          notifications: {
-            ...prev.notifications,
-            ...(patch.notifications ?? {}),
-            categories: {
-              ...prev.notifications.categories,
-              ...(patch.notifications?.categories ?? {}),
-            },
-          },
-          qol: { ...prev.qol, ...(patch.qol ?? {}) },
-        });
-        setProgression((cur) => {
-          const next = cloneProgression(cur);
-          next.preferences = merged;
-          next.saveVersion += 1;
-          queueCloudProfileSave(user, next);
-          return next;
-        });
-        return merged;
+        },
+        qol: { ...prev.qol, ...(patch.qol ?? {}) },
       });
+      preferencesRef.current = merged;
+      setPreferences(merged);
+      const nextProg = cloneProgression(progressionRef.current);
+      nextProg.preferences = merged;
+      nextProg.saveVersion += 1;
+      commitProgression(nextProg);
     },
-    [user]
+    [commitProgression]
   );
 
   const resetPreferences = useCallback(() => {
@@ -438,15 +492,28 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         achievements: next.achievements,
       });
 
+      const localStats = loadStats();
       const checks: Record<string, boolean> = {
         ach_first_win: totalWins >= 1 || qolState.defeatedArchetypes.length >= 1,
+        ach_synergy_4: (qolState.challengeCounters.maxSynergies ?? 0) >= 3,
+        ach_crown_5: next.stats.crownHexWins >= 5,
+        ach_banner_3: next.stats.bannerClashWins >= 3,
+        ach_blitz_clear: localStats.relicBlitzClears >= 1,
+        ach_blitz_endless: localStats.relicBlitzBestWave >= 8,
+        ach_wins_10: totalWins >= 10,
+        ach_wins_25: totalWins >= 25,
+        ach_siege_5: next.stats.totalBossesDefeated >= 5,
         ach_archetype_3: qolState.defeatedArchetypes.length >= 3,
         ach_archetype_6: qolState.defeatedArchetypes.length >= 6,
         ach_mastery_3: masteredCount >= 3,
         ach_mastery_star3: hasStar3,
+        ach_quests_10: next.completedQuests.length >= 10,
+        ach_dmg_30k: next.stats.totalDamageDealt >= 30000,
         ach_forge_relic: colSummary.unlockedRelics >= 2,
+        ach_forge_20: next.stats.totalItemsForged >= 20,
+        ach_forge_lv5: next.forgeLevel >= 5,
         ach_collection_60: colSummary.overallPct >= 60,
-        ach_synergy_4: (qolState.challengeCounters.maxSynergies ?? 0) >= 3,
+        ach_collection_80: colSummary.overallPct >= 80,
       };
 
       let awardedAny = false;
@@ -469,6 +536,32 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     },
     [notify]
   );
+
+  const evaluateAchievementsRef = React.useRef<typeof evaluateAchievements | null>(null);
+  useEffect(() => {
+    evaluateAchievementsRef.current = evaluateAchievements;
+  }, [evaluateAchievements]);
+
+  const syncAchievements = useCallback(() => {
+    const cur = progressionRef.current;
+    const evaluated = evaluateAchievements(cur, preferencesRef.current.qol);
+    if (evaluated !== cur) {
+      commitProgression(evaluated);
+    }
+  }, [commitProgression, evaluateAchievements]);
+
+  const achAutoSyncedKeyRef = React.useRef<string | null>(null);
+  useEffect(() => {
+    if (!authReady) return;
+    const key = user?.uid ?? 'local';
+    if (achAutoSyncedKeyRef.current === key) return;
+    achAutoSyncedKeyRef.current = key;
+    const cur = progressionRef.current;
+    const evaluated = evaluateAchievements(cur, preferencesRef.current.qol);
+    if (evaluated !== cur) {
+      commitProgression(evaluated);
+    }
+  }, [authReady, commitProgression, evaluateAchievements, user?.uid]);
 
   const recordMatchOutcome = useCallback(
     (
@@ -697,31 +790,90 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const consumeArmoryItem = useCallback(
     (itemId: ItemId): boolean => {
-      const curCount = preferences.qol.armory[itemId] ?? 0;
+      const latestQol = preferencesRef.current.qol;
+      const curCount = latestQol.armory[itemId] ?? 0;
       if (curCount <= 0) return false;
-      const nextArmory = { ...preferences.qol.armory };
+      const nextArmory = { ...latestQol.armory };
       if (curCount <= 1) delete nextArmory[itemId];
       else nextArmory[itemId] = curCount - 1;
-      updatePreferences({ qol: { ...preferences.qol, armory: nextArmory } });
+      const nextQol = { ...latestQol, armory: nextArmory };
+      preferencesRef.current = { ...preferencesRef.current, qol: nextQol };
+      updatePreferences({ qol: nextQol });
       return true;
     },
-    [preferences.qol, updatePreferences]
+    [updatePreferences]
   );
 
   const refundArmoryItem = useCallback(
     (itemId: ItemId) => {
-      const nextArmory = { ...preferences.qol.armory };
+      const latestQol = preferencesRef.current.qol;
+      const nextArmory = { ...latestQol.armory };
       nextArmory[itemId] = Math.min(99, (nextArmory[itemId] ?? 0) + 1);
-      updatePreferences({ qol: { ...preferences.qol, armory: nextArmory } });
+      const nextQol = { ...latestQol, armory: nextArmory };
+      preferencesRef.current = { ...preferencesRef.current, qol: nextQol };
+      updatePreferences({ qol: nextQol });
     },
-    [preferences.qol, updatePreferences]
+    [updatePreferences]
+  );
+
+  const consumePantryItem = useCallback(
+    (foodId: string): boolean => {
+      const latestQol = preferencesRef.current.qol;
+      const curCount = latestQol.pantry[foodId] ?? 0;
+      if (curCount <= 0) return false;
+      const nextPantry = { ...latestQol.pantry };
+      if (curCount <= 1) delete nextPantry[foodId];
+      else nextPantry[foodId] = curCount - 1;
+      const nextQol = { ...latestQol, pantry: nextPantry };
+      preferencesRef.current = { ...preferencesRef.current, qol: nextQol };
+      updatePreferences({ qol: nextQol });
+      return true;
+    },
+    [updatePreferences]
+  );
+
+  const refundPantryItem = useCallback(
+    (foodId: string) => {
+      const latestQol = preferencesRef.current.qol;
+      const nextPantry = { ...latestQol.pantry };
+      nextPantry[foodId] = Math.min(99, (nextPantry[foodId] ?? 0) + 1);
+      const nextQol = { ...latestQol, pantry: nextPantry };
+      preferencesRef.current = { ...preferencesRef.current, qol: nextQol };
+      updatePreferences({ qol: nextQol });
+    },
+    [updatePreferences]
+  );
+
+  const buyPantryItem = useCallback(
+    (foodId: string, shardCost = 15): { ok: boolean; error?: string } => {
+      const curProg = progressionRef.current;
+      if (curProg.shards < shardCost) {
+        return { ok: false, error: `Need ${shardCost} Shards to stock this provision.` };
+      }
+      const latestQol = preferencesRef.current.qol;
+      const nextPantry = { ...latestQol.pantry };
+      nextPantry[foodId] = Math.min(99, (nextPantry[foodId] ?? 0) + 1);
+      const mergedPrefs = savePreferences({
+        qol: { ...latestQol, pantry: nextPantry },
+      });
+      preferencesRef.current = mergedPrefs;
+      setPreferences(mergedPrefs);
+      const nextProg = cloneProgression(curProg);
+      nextProg.shards -= shardCost;
+      nextProg.preferences = mergedPrefs;
+      commitProgression(nextProg);
+      notify('crafting', `Provision stocked in your Banner Clash Pantry (-${shardCost} Shards).`);
+      return { ok: true };
+    },
+    [commitProgression, notify]
   );
 
   const setTargetItemId = useCallback(
     (itemId: string | null) => {
-      updatePreferences({ qol: { ...preferences.qol, targetItemId: itemId } });
+      const latestQol = preferencesRef.current.qol;
+      updatePreferences({ qol: { ...latestQol, targetItemId: itemId } });
     },
-    [preferences.qol, updatePreferences]
+    [updatePreferences]
   );
 
   const tradeMaterial = useCallback(
@@ -759,12 +911,13 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       next.shards += q.shardReward;
       next.materials.essence += q.essenceReward;
       const xpRes = applyXpGain(next, q.xpReward);
-      commitProgression(xpRes.next);
+      const withAch = evaluateAchievements(xpRes.next, preferences.qol);
+      commitProgression(withAch);
       const rewardText = `+${q.xpReward} XP, +${q.shardReward} Shards, +${q.essenceReward} Essence`;
       notify('questComplete', `Quest complete: ${q.title} (${rewardText})`);
       return { ok: true, rewardText };
     },
-    [commitProgression, notify, progression]
+    [commitProgression, evaluateAchievements, notify, preferences.qol, progression]
   );
 
   const claimMilestone = useCallback(
@@ -778,16 +931,17 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       next.claimedMilestones = [...next.claimedMilestones, key];
       next.shards += ms.shards;
       next.materials.essence += ms.essence;
-      if (ms.unlockTitle && !next.unlockedTitles.includes(ms.unlockTitle)) {
+      if (ms.unlockTitle && !next.unlockedTitles.includes(ms.unlockTitle) && next.unlockedTitles.length < 40) {
         next.unlockedTitles = [...next.unlockedTitles, ms.unlockTitle];
       }
       next.saveVersion += 1;
-      commitProgression(next);
+      const withAch = evaluateAchievements(next, preferences.qol);
+      commitProgression(withAch);
       const rewardText = `+${ms.shards} Shards, +${ms.essence} Essence${ms.unlockTitle ? ` · Title "${ms.unlockTitle}"` : ''}`;
       notify('achievement', `Milestone claimed: ${ms.title}`);
       return { ok: true, rewardText };
     },
-    [commitProgression, notify, progression]
+    [commitProgression, evaluateAchievements, notify, preferences.qol, progression]
   );
 
   // Track cumulative active playtime cleanly every 60s without spamming cloud writes
@@ -959,12 +1113,13 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       working.materials.essence += ch.rewardEssence;
       const xpRes = applyXpGain(working, ch.rewardXp);
       xpRes.next.preferences = mergedPrefs;
-      commitProgression(xpRes.next);
+      const withAch = evaluateAchievements(xpRes.next, mergedPrefs.qol);
+      commitProgression(withAch);
       const rewardText = `+${ch.rewardXp} XP, +${ch.rewardShards} Shards, +${ch.rewardEssence} Essence`;
       notify('questComplete', `Challenge complete: ${ch.title} (${rewardText})`);
       return { ok: true, rewardText };
     },
-    [commitProgression, notify, preferences.qol, progression]
+    [commitProgression, evaluateAchievements, notify, preferences.qol, progression]
   );
 
   const saveStrategyLoadout = useCallback(
@@ -1036,6 +1191,76 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [preferences.qol, updatePreferences]
   );
 
+  const unlockCosmetic = useCallback(
+    (cosmeticId: string): { ok: boolean; error?: string } => {
+      const item = COSMETIC_BY_ID[cosmeticId];
+      if (!item) {
+        return { ok: false, error: 'Cosmetic item not found.' };
+      }
+      const curProg = progressionRef.current;
+      const latestQol = preferencesRef.current.qol;
+      const unlocked = normalizeUnlockedCosmetics(latestQol.unlockedCosmetics);
+      if (unlocked.includes(item.id)) {
+        return { ok: false, error: `${item.name} is already unlocked.` };
+      }
+      if (curProg.shards < item.shardCost) {
+        return { ok: false, error: `Need ${item.shardCost} Shards to unlock ${item.name}.` };
+      }
+
+      const nextUnlocked = normalizeUnlockedCosmetics([...unlocked, item.id]);
+      const nextEquipped = {
+        ...latestQol.equippedCosmetics,
+        [item.category]: item.id,
+      };
+      const mergedPrefs = savePreferences({
+        qol: {
+          ...latestQol,
+          unlockedCosmetics: nextUnlocked,
+          equippedCosmetics: nextEquipped,
+        },
+      });
+      preferencesRef.current = mergedPrefs;
+      setPreferences(mergedPrefs);
+
+      const nextProg = cloneProgression(curProg);
+      nextProg.shards -= item.shardCost;
+      nextProg.preferences = mergedPrefs;
+      nextProg.saveVersion += 1;
+      commitProgression(nextProg);
+      notify('forging', `Unlocked & equipped ${item.name} (-${item.shardCost} Shards)!`);
+      return { ok: true };
+    },
+    [commitProgression, notify]
+  );
+
+  const equipCosmetic = useCallback(
+    (category: CosmeticCategory, cosmeticId: AnyCosmeticId): { ok: boolean; error?: string } => {
+      const item = COSMETIC_BY_ID[cosmeticId];
+      if (!item || item.category !== category) {
+        return { ok: false, error: 'Invalid cosmetic selection.' };
+      }
+      const latestQol = preferencesRef.current.qol;
+      const unlocked = normalizeUnlockedCosmetics(latestQol.unlockedCosmetics);
+      if (!unlocked.includes(item.id)) {
+        return { ok: false, error: `Unlock ${item.name} first (${item.shardCost} Shards).` };
+      }
+      const nextEquipped = {
+        ...latestQol.equippedCosmetics,
+        [category]: item.id,
+      };
+      updatePreferences({
+        qol: {
+          ...latestQol,
+          unlockedCosmetics: unlocked,
+          equippedCosmetics: nextEquipped,
+        },
+      });
+      notify('saveConfirm', `Equipped ${item.name}.`, false);
+      return { ok: true };
+    },
+    [notify, updatePreferences]
+  );
+
   const syncSaveSlot = useCallback(
     (entry: SaveSlotEntry) => {
       queueCloudSaveSlot(user, entry);
@@ -1104,6 +1329,11 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       buildRecipeItem,
       consumeArmoryItem,
       refundArmoryItem,
+      consumePantryItem,
+      refundPantryItem,
+      buyPantryItem,
+      retryCloudSync,
+      grantBonusShards,
       setTargetItemId,
       tradeMaterial,
       claimQuest,
@@ -1118,6 +1348,9 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       recordFormationPerformance,
       setProfilePrivacy,
       setActiveTitle,
+      unlockCosmetic,
+      equipCosmetic,
+      syncAchievements,
       syncSaveSlot,
       backupSaveSlot,
       deleteCloudSlot,
@@ -1130,16 +1363,20 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       authReady,
       backupSaveSlot,
       buildRecipeItem,
+      buyPantryItem,
       claimMilestone,
       claimQuest,
       claimStrategicChallenge,
       completeLadderArchetype,
       consumeArmoryItem,
+      consumePantryItem,
       deleteCloudSlot,
       deletePresetSummary,
       deleteStrategyLoadout,
+      equipCosmetic,
       fetchBackups,
       forgeItem,
+      grantBonusShards,
       incrementChallengeCounter,
       isNewAccount,
       migrateLocalSaves,
@@ -1152,7 +1389,9 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       recordMatchOutcome,
       refreshCloudSaves,
       refundArmoryItem,
+      refundPantryItem,
       resetPreferences,
+      retryCloudSync,
       savePresetSummary,
       saveStrategyLoadout,
       setActiveTitle,
@@ -1162,12 +1401,14 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       signOut,
       statusBanner,
       sync,
+      syncAchievements,
       syncSaveSlot,
       toggleFavoriteItem,
       toggleFavoriteRecipe,
       toggleFavoriteUnitItem,
       toggleLockItem,
       tradeMaterial,
+      unlockCosmetic,
       updatePreferences,
       user,
     ]

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import { COLOR_MODE_OPTIONS } from '../lib/preferences';
+import { formatGoogleSignInError } from '../lib/firebase';
 import { sfx } from '../lib/audio';
 
 interface OnboardingModalProps {
@@ -24,6 +25,22 @@ const TOTAL_STEPS = 5;
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onClose }) => {
   const { preferences, updatePreferences, user, signIn } = usePlayer();
   const [step, setStep] = useState(0);
+  const [signingIn, setSigningIn] = useState(false);
+  const [signInErr, setSignInErr] = useState<string | null>(null);
+
+  const handleSignIn = async () => {
+    if (signingIn) return;
+    sfx.click();
+    setSignInErr(null);
+    setSigningIn(true);
+    try {
+      await signIn();
+    } catch (error) {
+      setSignInErr(formatGoogleSignInError(error));
+    } finally {
+      setSigningIn(false);
+    }
+  };
 
   const finish = () => {
     sfx.buy();
@@ -85,14 +102,29 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onClose }) => 
           {step === 0 && (
             <div className="space-y-4">
               <p className="leading-relaxed">
-                Twinforge Arena packs two full auto-battlers into one app:
-                <strong className="text-[#F5B742]"> Crown Hex</strong> (6×6 tactical grid) and
-                <strong className="text-[#36D399]"> Banner Clash</strong> (5-slot horizontal squad).
+                Twinforge Arena packs three distinct auto-battlers into one war table:
+                <strong className="text-[#F5B742]"> Crown Hex</strong> (6×6 tactical grid),
+                <strong className="text-[#36D399]"> Banner Clash</strong> (5-slot bridge duel), and
+                <strong className="text-[#7CE8FF]"> Relic Blitz</strong> (fast 5-wave forge trial with Endless Boss Rush).
               </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                <div className="panel-surface rounded-xl p-3 space-y-1">
+                  <div className="font-semibold text-[#F5C758]">Daily Challenge</div>
+                  <p className="text-[#9BA8C7] leading-snug">
+                    A fresh daily modifier every day awards extra Shards on your first completed run.
+                  </p>
+                </div>
+                <div className="panel-surface rounded-xl p-3 space-y-1">
+                  <div className="font-semibold text-[#7CE8FF]">Live 2v2 Co-op &amp; Community</div>
+                  <p className="text-[#9BA8C7] leading-snug">
+                    Invite friends with one link, trade gold live, and browse shared builds &amp; leaderboards.
+                  </p>
+                </div>
+              </div>
               <div className="panel-surface rounded-xl p-4 space-y-2.5 border-[#36D399]/35">
                 <div className="flex items-center gap-2 font-semibold text-[#F2EEE4]">
                   <Cloud size={17} className="text-[#36D399]" />
-                  Permanent Cloud Saves (Keep Your Progress Forever)
+                  Permanent Cloud Saves
                 </div>
                 <p className="text-xs text-[#9BA8C7] leading-relaxed">
                   Sign in with Google once so your account level, XP, quests, forged items, backups, and saved matches stay permanently linked to you across browsers, restarts, and devices—even when you share the link with friends.
@@ -102,13 +134,22 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ onClose }) => 
                     ✓ Private cloud vault active ({user.displayName || 'Player'})
                   </div>
                 ) : (
-                  <button
-                    onClick={() => void signIn()}
-                    className="px-4 py-2 rounded-lg retro-cta text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
-                  >
-                    <Cloud size={14} />
-                    Sign In with Google to Sync Forever
-                  </button>
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      disabled={signingIn}
+                      onClick={() => void handleSignIn()}
+                      className="px-4 py-2 rounded-lg retro-cta text-xs font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed"
+                    >
+                      <Cloud size={14} />
+                      {signingIn ? 'Signing in...' : 'Sign In with Google to Sync Forever'}
+                    </button>
+                    {signInErr && (
+                      <div className="px-3 py-2 rounded-lg bg-[#F2645D]/14 border border-[#F2645D]/40 text-xs text-[#FFA8A4]">
+                        {signInErr}
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
             </div>

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Archive, FolderOpen, Plus, Save, ShieldCheck, Trash2, X } from 'lucide-react';
+import { Archive, Cloud, FolderOpen, Plus, Save, ShieldCheck, Trash2, Users, X } from 'lucide-react';
 import {
   BannerClashSaveData,
   CrownHexSaveData,
@@ -10,6 +10,11 @@ import {
   sortSaveSlots,
   writeSaveSlotSafe,
 } from '../lib/storage';
+import {
+  CloudCoopRoomSummary,
+  deleteCoopRoomFromCloud,
+  listMySavedCoopRooms,
+} from '../lib/coopPersistence';
 import { sfx } from '../lib/audio';
 import { usePlayer } from '../context/PlayerContext';
 
@@ -17,19 +22,23 @@ interface SaveLoadModalProps {
   mode: 'save' | 'load' | 'both';
   currentGameData?: CrownHexSaveData | BannerClashSaveData | null;
   onLoadSlot: (entry: SaveSlotEntry) => void;
+  onResumeCoopRoom?: (room: CloudCoopRoomSummary) => void;
   onClose: () => void;
 }
 
-type Filter = 'all' | 'crown-hex' | 'banner-clash' | 'archive';
+type Filter = 'all' | 'crown-hex' | 'banner-clash' | 'coop-double' | 'archive';
 
 export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
   mode,
   currentGameData,
   onLoadSlot,
+  onResumeCoopRoom,
   onClose,
 }) => {
   const { user, syncSaveSlot, backupSaveSlot, deleteCloudSlot, refreshCloudSaves } = usePlayer();
   const [slots, setSlots] = useState<Record<string, SaveSlotEntry>>(() => loadAllSaveSlots());
+  const [coopRooms, setCoopRooms] = useState<CloudCoopRoomSummary[]>([]);
+  const [loadingCoop, setLoadingCoop] = useState(false);
   const [newSaveName, setNewSaveName] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [confirmOverwriteId, setConfirmOverwriteId] = useState<string | null>(null);
@@ -53,6 +62,11 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
       .catch(() => {
         // keep local saves visible
       });
+    setLoadingCoop(true);
+    listMySavedCoopRooms()
+      .then((rooms) => setCoopRooms(rooms))
+      .catch(() => setCoopRooms([]))
+      .finally(() => setLoadingCoop(false));
   }, [refreshCloudSaves, user]);
 
   const canSaveNew = (mode === 'save' || mode === 'both') && !!currentGameData;
@@ -63,6 +77,7 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
   };
 
   const orderedSaves = useMemo(() => {
+    if (filter === 'coop-double') return [];
     const sorted = sortSaveSlots(slots);
     return sorted.filter((entry) => {
       if (filter === 'crown-hex') return entry.game === 'crown-hex';
@@ -169,6 +184,9 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
     });
   };
 
+  const showCoopRooms = filter === 'all' || filter === 'coop-double';
+  const visibleCoopRooms = showCoopRooms ? coopRooms : [];
+
   return (
     <div className="fixed inset-0 z-50 overlay-scrim flex items-center justify-center p-4">
       <div className="w-full max-w-2xl modal-frame rounded-2xl p-6 space-y-4 anim-toast-in max-h-[88vh] flex flex-col">
@@ -177,13 +195,13 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
           <div>
             <div className="text-xs font-medium text-[#F5B742] mb-0.5 flex items-center gap-1.5">
               <ShieldCheck size={13} className="text-[#36D399]" />
-              Protected Save Vault · {counts.total} saved
+              Protected Save Vault · {counts.total + coopRooms.length} saved
             </div>
             <h2 className="font-display text-3xl font-semibold text-[#F2EEE4] leading-none">
               {mode === 'save' ? 'Save Match' : mode === 'load' ? 'Load Match' : 'Save & Load'}
             </h2>
             <p className="text-xs text-[#9BA8C7] mt-1">
-              Unlimited manual saves. Each game autosaves separately and automatically archives your previous run when you start a new game.
+              Unlimited manual saves. Solo &amp; 2v2 Co-op rooms autosave automatically every round and archive previous solo runs.
             </p>
           </div>
           <button
@@ -233,9 +251,10 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
           <div className="flex flex-wrap items-center gap-1 p-1 panel-surface rounded-lg text-xs">
             {(
               [
-                { id: 'all', label: `All (${counts.total})` },
+                { id: 'all', label: `All (${counts.total + coopRooms.length})` },
                 { id: 'crown-hex', label: 'Crown Hex' },
                 { id: 'banner-clash', label: 'Banner Clash' },
+                { id: 'coop-double', label: `2v2 Co-op (${coopRooms.length})` },
                 { id: 'archive', label: `Archived (${counts.archived})` },
               ] as const
             ).map((f) => (
@@ -253,19 +272,117 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
             ))}
           </div>
           <div className="text-[11px] font-mono text-[#7D8BA8] tabular-nums">
-            {counts.autos} Auto · {counts.manual} Manual · {counts.archived} Archived
+            {counts.autos} Auto · {counts.manual} Manual · {coopRooms.length} Co-op
           </div>
         </div>
 
         {/* Save List */}
         <div className="space-y-2 overflow-y-auto pr-1 flex-1 min-h-[160px]">
-          {orderedSaves.length === 0 ? (
+          {/* Cloud-Saved 2v2 Co-op Rooms */}
+          {loadingCoop && showCoopRooms && (
+            <div className="text-xs text-[#9BA8C7] px-3 py-2 flex items-center gap-2">
+              <Cloud size={13} className="text-[#7CE8FF]" />
+              Checking saved 2v2 Co-op cloud rooms...
+            </div>
+          )}
+          {visibleCoopRooms.map((room) => {
+            const isHost = user?.uid === room.hostId;
+            const coopKey = `coop_${room.roomCode}`;
+            const isConfirmDelete = confirmDeleteId === coopKey;
+            const partnerText = isHost
+              ? room.guestName
+                ? `with ${room.guestName}`
+                : room.isAiPartner
+                ? 'with AI Partner'
+                : 'waiting for friend'
+              : `with ${room.hostName}`;
+            const updatedIso = new Date(room.updatedAtMs).toISOString();
+
+            return (
+              <div
+                key={coopKey}
+                className="card-surface rounded-xl p-3.5 border border-[#7CE8FF]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold text-[#F2EEE4] inline-flex items-center gap-1.5">
+                      <Users size={13} className="text-[#7CE8FF] shrink-0" />
+                      <span className="font-mono text-[#F5B742]">{room.roomCode}</span>
+                    </span>
+                    <span className="text-[11px] font-medium text-[#7CE8FF] shrink-0">
+                      2v2 Co-op
+                    </span>
+                    <span className="text-[10px] font-semibold uppercase tracking-wide text-[#36D399] inline-flex items-center gap-1 shrink-0">
+                      <Cloud size={10} />
+                      Cloud Auto
+                    </span>
+                  </div>
+                  <div className="text-xs font-mono text-[#9BA8C7] tabular-nums mt-0.5 truncate">
+                    Round {room.round} · {room.teamHp}/{room.maxTeamHp} HP · {room.wins}W–{room.losses}L · {partnerText} · {formatTimestamp(updatedIso)}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  {onResumeCoopRoom && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sfx.merge();
+                        onResumeCoopRoom(room);
+                        onClose();
+                      }}
+                      className="px-3 py-1.5 rounded-lg retro-cta text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                    >
+                      <FolderOpen size={12} />
+                      Resume
+                    </button>
+                  )}
+                  {isHost && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!isConfirmDelete) {
+                          sfx.click();
+                          setConfirmDeleteId(coopKey);
+                          setConfirmOverwriteId(null);
+                          return;
+                        }
+                        sfx.click();
+                        void deleteCoopRoomFromCloud(room.roomCode)
+                          .then(() => {
+                            setCoopRooms((prev) => prev.filter((r) => r.roomCode !== room.roomCode));
+                            setConfirmDeleteId(null);
+                            flash('ok', `Deleted saved room ${room.roomCode}.`);
+                          })
+                          .catch(() => flash('err', 'Could not delete saved co-op room right now.'));
+                      }}
+                      className={`px-2 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer ${
+                        isConfirmDelete
+                          ? 'bg-[#F2645D] border-[#F2645D] text-white'
+                          : 'bg-[#141A2E] border-[#2C375E] text-[#9BA8C7] hover:text-[#F2645D] hover:border-[#F2645D]/50'
+                      }`}
+                      title={isConfirmDelete ? 'Click again to delete permanently' : `Delete room ${room.roomCode}`}
+                    >
+                      <Trash2 size={13} />
+                      {isConfirmDelete ? 'Confirm' : null}
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+
+          {orderedSaves.length === 0 && visibleCoopRooms.length === 0 ? (
             <div className="card-surface rounded-xl p-6 text-center space-y-1">
               <div className="text-sm font-semibold text-[#D2D8E4]">No saves in this view yet</div>
               <div className="text-xs text-[#7D8BA8]">
-                {canSaveNew
+                {filter === 'coop-double'
+                  ? user
+                    ? 'Host or join a Live 2v2 Double Board game and your progress will autosave here every round.'
+                    : 'Sign in with Google and start a Live 2v2 Co-op room to save progress across sessions.'
+                  : canSaveNew
                   ? 'Click "Save as New Slot" above to store your current run permanently.'
-                  : 'Start playing either arena and your progress will autosave automatically.'}
+                  : 'Start playing any arena and your progress will autosave automatically.'}
               </div>
             </div>
           ) : (

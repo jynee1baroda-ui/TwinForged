@@ -6,6 +6,7 @@ import {
   Clock,
   Compass,
   Lock,
+  Palette,
   Play,
   Shield,
   Sparkles,
@@ -33,12 +34,19 @@ import {
   formatPlaytime,
   getUnitMasteryInfo,
 } from '../lib/packageSystems';
-import { BalanceQaPanel } from './BalanceQaPanel';
+import { CommunityHub } from './CommunityHub';
+import { ASSETS } from '../lib/assets';
+import { getRankTier, xpForNextLevel } from '../lib/progression';
+import { OakenCornerRivets, OakenDivider, OakenEmbers, OakenHearthGlow } from './OakenAtmosphere';
+import { TrophyHallSection } from './TrophyHallSection';
+import { ChampionPedestal, VictoryStampBanner } from './VictoryStampBanner';
+import { getBoardTheme, getPedestalSeal, getVictoryStamp } from '../lib/cosmetics';
 
 interface RecordsViewProps {
   stats: PersistentStats;
   onClearStats: () => void;
-  initialTab?: 'profile' | 'balance-qa';
+  initialTab?: 'profile' | 'community';
+  onOpenArmory?: () => void;
 }
 
 function formatModeLabel(mode: string): string {
@@ -60,12 +68,21 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
   stats,
   onClearStats,
   initialTab = 'profile',
+  onOpenArmory,
 }) => {
-  const { user, progression, preferences, setProfilePrivacy, setActiveTitle } = usePlayer();
-  const [activeTab, setActiveTab] = useState<'profile' | 'balance-qa'>(initialTab);
+  const { user, progression, preferences, setProfilePrivacy, setActiveTitle, syncAchievements } = usePlayer();
+  const [activeTab, setActiveTab] = useState<'profile' | 'community'>(initialTab);
   const [replays, setReplays] = useState<MatchReplayRecord[]>(() => loadMatchReplays());
   const [activeReplay, setActiveReplay] = useState<MatchReplayRecord | null>(null);
   const [replayRoundIdx, setReplayRoundIdx] = useState(0);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
+
+  useEffect(() => {
+    syncAchievements();
+  }, [syncAchievements]);
 
   useEffect(() => {
     if (!activeReplay) return;
@@ -110,7 +127,7 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
         defeatedArchetypes: qol.defeatedArchetypes,
         synergyUses: qol.synergyUses,
         relicUses: qol.relicUses,
-        savedFormationsCount: Object.keys(qol.formationStats).length,
+        savedFormationsCount: qol.presets.length,
         achievements: progression.achievements,
       }),
     [
@@ -118,7 +135,7 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
       progression.discoveredItems,
       progression.discoveredUnits,
       qol.defeatedArchetypes,
-      qol.formationStats,
+      qol.presets.length,
       qol.relicUses,
       qol.synergyUses,
       qol.unitMastery,
@@ -171,13 +188,16 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
     collection.totalGear > 0
       ? Math.round((collection.unlockedGear / collection.totalGear) * 100)
       : 0;
+  const rankTier = useMemo(() => getRankTier(progression.level), [progression.level]);
+  const nextXp = xpForNextLevel(progression.level);
+  const xpPct = Math.min(100, Math.round((progression.xp / nextXp) * 100));
 
   return (
     <div className="max-w-[1160px] mx-auto px-4 sm:px-8 py-8 space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-medium text-[#E5A93B] mb-1">Commander Profile &amp; Career Telemetry</p>
+          <p className="text-xs font-medium text-[#E5A93B] mb-1">Commander Profile &amp; Match History</p>
           <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#ECE8DF]">
             Profile, Stats &amp; Replays
           </h1>
@@ -186,7 +206,7 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
           <div className="flex items-center gap-1 p-1 bg-[#0B0E1A]/80 border border-white/10 rounded-xl text-xs font-semibold">
             <button
               type="button"
-              onClick={() => { sfx.click(); setActiveTab('profile'); }}
+              onClick={() => { sfx.parchment(); setActiveTab('profile'); }}
               className={`px-3 py-1.5 rounded-lg whitespace-nowrap cursor-pointer ${
                 activeTab === 'profile' ? 'bg-[#F5B742] text-[#11141B]' : 'text-[#9BA8C7] hover:text-[#F2EEE4]'
               }`}
@@ -195,12 +215,12 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => { sfx.click(); setActiveTab('balance-qa'); }}
+              onClick={() => { sfx.parchment(); setActiveTab('community'); }}
               className={`px-3 py-1.5 rounded-lg whitespace-nowrap cursor-pointer ${
-                activeTab === 'balance-qa' ? 'bg-[#7CE8FF] text-[#0B0E1A]' : 'text-[#9BA8C7] hover:text-[#F2EEE4]'
+                activeTab === 'community' ? 'bg-[#36D399] text-[#0B0E1A]' : 'text-[#9BA8C7] hover:text-[#F2EEE4]'
               }`}
             >
-              Balance &amp; QA Lab
+              Community
             </button>
           </div>
           {activeTab === 'profile' && (stats.matches.length > 0 || replays.length > 0) && (
@@ -215,125 +235,226 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
         </div>
       </div>
 
-      {activeTab === 'balance-qa' ? (
-        <BalanceQaPanel />
+      {activeTab === 'community' ? (
+        <CommunityHub stats={stats} />
       ) : (
         <>
-      {/* Commander Profile Card */}
-      <section className="panel-surface rounded-2xl p-5 sm:p-6 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex items-start sm:items-center gap-4 min-w-0">
-            <div
-              className="w-14 h-14 rounded-2xl flex items-center justify-center font-display text-2xl font-bold text-[#0B0E1A] shrink-0 border-2 border-[#F5B742]/60 shadow-lg"
-              style={{ backgroundColor: progression.avatarColor || '#F5B742' }}
-            >
-              {(progression.displayName || 'C').slice(0, 1).toUpperCase()}
-            </div>
-            <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-display text-2xl font-bold text-[#F2EEE4] truncate">
-                  {progression.displayName || 'Commander'}
-                </h2>
-                {qol.activeTitle && (
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#F5B742]/18 border border-[#F5B742]/45 text-[11px] font-semibold text-[#FFCB63] inline-flex items-center gap-1">
-                    <Sparkles size={11} />
-                    {qol.activeTitle}
-                  </span>
-                )}
-                <span className="px-2 py-0.5 rounded bg-[#141A2E] border border-white/12 text-[11px] font-mono text-[#D2D8E4] tabular-nums">
+      {/* Ornate Oaken Trophy Hall Commander Profile Hero */}
+      <section className="relative rounded-2xl overflow-hidden border border-[#E7B04B]/48 shadow-[0_24px_60px_rgba(0,0,0,0.68)]">
+        <img
+          src={ASSETS.trophyHallBg}
+          alt="Hand-carved Oaken trophy hall"
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 w-full h-full object-cover object-center opacity-[0.68]"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#120B07]/94 via-[#160E09]/76 to-[#120B07]/90" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#100A06]/96 via-transparent to-[#100A06]/42" />
+        <OakenHearthGlow variant="center" />
+        <OakenEmbers count={14} tone="gold" />
+        <OakenCornerRivets size="md" />
+
+        <div className="relative z-10 p-5 sm:p-7 space-y-5">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+            <div className="flex items-start sm:items-center gap-4 sm:gap-5 min-w-0">
+              <div className="relative shrink-0">
+                <div
+                  className="w-18 h-18 sm:w-20 sm:h-20 rounded-2xl flex items-center justify-center font-display text-3xl font-bold text-[#140D08] oaken-rune-ring anim-rune-pulse"
+                  style={{ backgroundColor: progression.avatarColor || '#F5B742' }}
+                >
+                  {(progression.displayName || 'C').slice(0, 1).toUpperCase()}
+                </div>
+                <span
+                  className="absolute -bottom-2 -right-2 px-2 py-0.5 rounded-md font-mono text-[10px] font-bold border shadow-md"
+                  style={{
+                    backgroundColor: '#1A110B',
+                    borderColor: rankTier.color,
+                    color: rankTier.color,
+                  }}
+                >
                   Lv {progression.level}
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-3 text-xs text-[#9BA8C7]">
-                <span className="inline-flex items-center gap-1 font-mono tabular-nums">
-                  <Clock size={12} className="text-[#5BA4F5]" />
-                  Playtime: {formatPlaytime(qol.playtimeSeconds)}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span className="inline-flex items-center gap-1">
-                  <Award size={12} className="text-[#36D399]" />
-                  {progression.achievements.length}/{collection.totalAchievements} Achievements
-                </span>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono text-[#7CE8FF]">
-                  {user ? 'Cloud Profile Active' : 'Local Profile'}
-                </span>
-              </div>
-            </div>
-          </div>
 
-          {/* Interactive Title Selector & Privacy Toggle */}
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <label className="flex items-center gap-2 bg-[#0B0E1A]/80 border border-white/12 rounded-xl px-3 py-1.5 text-xs">
-              <span className="text-[#9BA8C7] whitespace-nowrap">Active Title:</span>
-              <select
-                value={qol.activeTitle ?? ''}
-                onChange={(e) => {
-                  sfx.click();
-                  setActiveTitle(e.target.value ? e.target.value : null);
-                }}
-                aria-label="Select active commander title"
-                className="bg-transparent text-[#FFCB63] font-semibold focus:outline-none cursor-pointer"
-              >
-                <option value="" className="bg-[#101526] text-[#D2D8E4]">
-                  None
-                </option>
-                {progression.unlockedTitles.map((t) => (
-                  <option key={t} value={t} className="bg-[#101526] text-[#F2EEE4]">
-                    {t}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <button
-              onClick={() => {
-                sfx.click();
-                setProfilePrivacy(qol.profilePrivacy === 'public' ? 'private' : 'public');
-              }}
-              className={`px-3 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                qol.profilePrivacy === 'public'
-                  ? 'bg-[#36D399]/16 border-[#36D399]/45 text-[#7CECC2]'
-                  : 'bg-[#141A2E] border-white/15 text-[#C5CEE3] hover:border-[#F5B742]/50'
-              }`}
-              title="Toggle whether your profile card is marked Public Ready or Private"
-            >
-              {qol.profilePrivacy === 'public' ? <Unlock size={13} /> : <Lock size={13} />}
-              {qol.profilePrivacy === 'public' ? 'Public Ready' : 'Private'}
-            </button>
-          </div>
-        </div>
-
-        {/* Top Earned Mastery Badges */}
-        <div className="pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
-          <div className="text-xs font-semibold text-[#C5CEE3] flex items-center gap-1.5">
-            <Shield size={13} className="text-[#F5B742]" />
-            Top Hero Mastery Badges
-          </div>
-          {topMasteryBadges.length === 0 ? (
-            <span className="text-xs text-[#7D8BA8]">
-              Deploy champions in Crown Hex combat to earn Adept, Veteran, Master &amp; Grandmaster badges.
-            </span>
-          ) : (
-            <div className="flex flex-wrap items-center gap-2">
-              {topMasteryBadges.map(({ def, stats: mStats, mastery }) => (
-                <div
-                  key={def.id}
-                  className="px-2.5 py-1 rounded-lg bg-[#0B0E1A]/80 border border-white/10 inline-flex items-center gap-2 text-xs"
-                  title={`${def.name}: ${mastery.label} (${mStats.uses} uses, ${mStats.wins} wins)`}
-                >
-                  <UnitEmblem id={def.id} accent={def.accent} size={20} />
-                  <span className="font-semibold text-[#F2EEE4]">{def.name}</span>
+              <div className="min-w-0 space-y-2 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
                   <span
-                    className="font-mono text-[11px] font-bold"
-                    style={{ color: mastery.color }}
+                    className="px-2.5 py-0.5 rounded-md border font-mono text-[10px] font-bold uppercase tracking-wider"
+                    style={{
+                      backgroundColor: rankTier.accentBg,
+                      borderColor: `${rankTier.color}70`,
+                      color: rankTier.color,
+                    }}
                   >
-                    {mastery.badgeIcon} {mastery.label}
+                    Rank {rankTier.badge} · {rankTier.name}
+                  </span>
+                  {qol.activeTitle && (
+                    <span className="px-2.5 py-0.5 rounded-full oaken-wax-seal text-[11px] font-semibold text-[#FFE9AA] inline-flex items-center gap-1">
+                      <Sparkles size={11} />
+                      {qol.activeTitle}
+                    </span>
+                  )}
+                </div>
+
+                <h2 className="font-display text-3xl sm:text-4xl font-bold text-[#FFF4DC] oaken-title-carved truncate leading-tight">
+                  {progression.displayName || 'Commander'}
+                </h2>
+
+                <div className="flex items-center gap-3 max-w-md">
+                  <div className="h-2.5 flex-1 rounded-full bg-black/60 border border-[#E7B04B]/32 overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-[#DA9424] via-[#F5C758] to-[#58E0AC] transition-all duration-500"
+                      style={{ width: `${xpPct}%` }}
+                    />
+                  </div>
+                  <span className="font-mono text-[11px] text-[#E6D9C3] tabular-nums shrink-0">
+                    {progression.xp}/{nextXp} XP
                   </span>
                 </div>
-              ))}
+
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#CBBBA0]">
+                  <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                    <Clock size={12} className="text-[#7CE8FF]" />
+                    {formatPlaytime(qol.playtimeSeconds)}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1 tabular-nums">
+                    <Award size={12} className="text-[#58E0AC]" />
+                    {progression.achievements.length}/{collection.totalAchievements} Achievements
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1 tabular-nums text-[#F5C758]">
+                    <Trophy size={12} />
+                    {progression.unlockedTitles.length} Titles
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono text-[#7CE8FF]">
+                    {user ? 'Cloud Synced' : 'Local Profile'}
+                  </span>
+                </div>
+              </div>
             </div>
-          )}
+
+            {/* Interactive Title Selector & Privacy Toggle */}
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <label className="flex items-center gap-2 bg-[#17100B]/92 border border-[#E7B04B]/35 rounded-xl px-3 py-2 text-xs">
+                <span className="text-[#C7B79D] whitespace-nowrap">Title:</span>
+                <select
+                  value={qol.activeTitle ?? ''}
+                  onChange={(e) => {
+                    sfx.click();
+                    setActiveTitle(e.target.value ? e.target.value : null);
+                  }}
+                  aria-label="Select active commander title"
+                  className="bg-transparent text-[#F5C758] font-semibold focus:outline-none cursor-pointer"
+                >
+                  <option value="" className="bg-[#1B120C] text-[#D8CBB3]">
+                    None
+                  </option>
+                  {progression.unlockedTitles.map((t) => (
+                    <option key={t} value={t} className="bg-[#1B120C] text-[#FFF4DC]">
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <button
+                onClick={() => {
+                  sfx.click();
+                  setProfilePrivacy(qol.profilePrivacy === 'public' ? 'private' : 'public');
+                }}
+                className={`px-3 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  qol.profilePrivacy === 'public'
+                    ? 'bg-[#36D399]/16 border-[#36D399]/45 text-[#7CECC2]'
+                    : 'bg-[#17100B]/92 border-[#E7B04B]/28 text-[#E0D2BA] hover:border-[#F5C758]/60'
+                }`}
+                title="Toggle whether your profile card is marked Public Ready or Private"
+              >
+                {qol.profilePrivacy === 'public' ? <Unlock size={13} /> : <Lock size={13} />}
+                {qol.profilePrivacy === 'public' ? 'Public Ready' : 'Private'}
+              </button>
+            </div>
+          </div>
+
+          {/* Top Earned Mastery Badges */}
+          <div className="pt-3.5 border-t border-[#E7B04B]/24 flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-semibold text-[#EADCC4] flex items-center gap-1.5">
+              <Shield size={13} className="text-[#F5C758]" />
+              Top Hero Mastery Badges
+            </div>
+            {topMasteryBadges.length === 0 ? (
+              <span className="text-xs text-[#B6A58B]">
+                Deploy champions in Crown Hex combat to earn Adept, Veteran, Master &amp; Grandmaster badges.
+              </span>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                {topMasteryBadges.map(({ def, stats: mStats, mastery }) => (
+                  <div
+                    key={def.id}
+                    className="px-2.5 py-1 rounded-lg bg-[#1A110B]/90 border border-[#E7B04B]/26 inline-flex items-center gap-2 text-xs"
+                    title={`${def.name}: ${mastery.label} (${mStats.uses} uses, ${mStats.wins} wins)`}
+                  >
+                    <UnitEmblem id={def.id} accent={def.accent} size={20} />
+                    <span className="font-semibold text-[#FFF4DC]">{def.name}</span>
+                    <span
+                      className="font-mono text-[11px] font-bold"
+                      style={{ color: mastery.color }}
+                    >
+                      {mastery.badgeIcon} {mastery.label}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Equipped Shard Armory Style Strip */}
+          {(() => {
+            const bt = getBoardTheme(qol.equippedCosmetics?.boardTheme);
+            const ps = getPedestalSeal(qol.equippedCosmetics?.pedestalSeal);
+            const vs = getVictoryStamp(qol.equippedCosmetics?.victoryStamp);
+            return (
+              <div className="pt-3 border-t border-[#E7B04B]/18 flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-3.5 text-xs">
+                  <span className="font-semibold text-[#EADCC4] inline-flex items-center gap-1.5">
+                    <Palette size={13} className="text-[#7CECC2]" />
+                    Arena Cosmetics:
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-[#C7B79D]">
+                    <img
+                      src={bt.boardBgUrl ?? ASSETS.crownHexArenaBg}
+                      alt={bt.name}
+                      referrerPolicy="no-referrer"
+                      className="w-7 h-5 rounded border border-white/20 object-cover shrink-0"
+                    />
+                    <strong style={{ color: bt.primaryColor }}>{bt.name}</strong>
+                  </span>
+                  <span aria-hidden="true" className="text-[#6F6454]">·</span>
+                  <span className="inline-flex items-center gap-1.5 text-[#C7B79D]">
+                    <ChampionPedestal sealId={ps.id}>
+                      <UnitEmblem id="bastion_paladin" accent={ps.primaryColor} size={18} />
+                    </ChampionPedestal>
+                    <strong style={{ color: ps.primaryColor }}>{ps.name}</strong>
+                  </span>
+                  <span aria-hidden="true" className="text-[#6F6454]">·</span>
+                  <VictoryStampBanner stampId={vs.id} size="sm" />
+                </div>
+                {onOpenArmory && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sfx.click();
+                      onOpenArmory();
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-[#17100B]/92 border border-[#7CECC2]/40 hover:border-[#7CECC2]/80 text-xs font-semibold text-[#7CECC2] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <Palette size={12} />
+                    Customize in Shard Armory
+                  </button>
+                )}
+              </div>
+            );
+          })()}
         </div>
       </section>
 
@@ -370,12 +491,12 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
         </div>
 
         <div className="card-surface rounded-xl p-4">
-          <div className="text-[11px] text-[#9BA3B5]">AI Ladder Tier</div>
+          <div className="text-[11px] text-[#9BA3B5]">Relic Blitz Best</div>
           <div className="font-mono text-2xl font-semibold text-[#7CE8FF] mt-1 tabular-nums">
-            {qol.ladderClearedTier}/6
+            {stats.relicBlitzBestWave > 0 ? `W${stats.relicBlitzBestWave}` : '—'}
           </div>
           <div className="text-[11px] font-mono text-[#7D8BA8] tabular-nums">
-            {qol.defeatedArchetypes.length} Archetypes beaten
+            {stats.relicBlitzClears} clears · Ladder {qol.ladderClearedTier}/6
           </div>
         </div>
 
@@ -399,6 +520,16 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
           </div>
         </div>
       </section>
+
+      {/* Carved Titles Gallery & Achievement Shield Wall */}
+      <TrophyHallSection
+        unlockedTitles={progression.unlockedTitles}
+        activeTitle={qol.activeTitle}
+        earnedAchievements={progression.achievements}
+        onSelectTitle={setActiveTitle}
+      />
+
+      <OakenDivider label="Combat Analytics & Replays" />
 
       {/* Strategic Breakdown Sub-Panels */}
       <section className="grid grid-cols-1 md:grid-cols-3 gap-4">

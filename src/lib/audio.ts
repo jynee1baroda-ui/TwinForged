@@ -586,6 +586,26 @@ class SoundEngine {
     this.emitCaption('notify', label);
   }
 
+  public woodPlace(): void {
+    // Tactile hollow carved-oak piece settling onto a wooden war table
+    this.warmPad(175, 0.065, { gain: 0.075, endFreq: 88, filterHz: 620, attack: 0.003, wet: 0.14, waveform: 'triangle' });
+    this.noiseBurst(0.032, { filterType: 'bandpass', startHz: 1100, endHz: 420, q: 2.0, gain: 0.055, wet: 0.1 });
+    this.emitCaption('sfx', 'Piece placed on board');
+  }
+
+  public parchment(): void {
+    // Soft parchment scroll/page rustle for Codex, Forge, and shop tabs
+    this.noiseBurst(0.09, { filterType: 'bandpass', startHz: 1800, endHz: 3200, q: 0.9, gain: 0.04, attack: 0.015, wet: 0.12 });
+    this.emitCaption('sfx', 'Parchment turned');
+  }
+
+  public readyPing(): void {
+    // Warm double brass bell for co-op partner ready check
+    this.bellPartial(698.46, 0.22, 0.048, 0, 'notify', 0.36, 2.0);
+    this.bellPartial(1046.5, 0.32, 0.046, 0.095, 'notify', 0.42, 2.0);
+    this.emitCaption('notify', 'Co-op partner ready!');
+  }
+
   public error(): void {
     // Gentle muted wooden knock (never harsh square-wave buzz)
     this.warmPad(158, 0.085, { gain: 0.06, endFreq: 105, filterHz: 420, attack: 0.004, wet: 0.12, waveform: 'sine' });
