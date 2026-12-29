@@ -73,7 +73,7 @@ export const BattleRecapCard: React.FC<BattleRecapCardProps> = ({
 
   return (
     <div
-      className={`rounded-xl border p-3.5 space-y-2.5 anim-toast-in ${
+      className={`rounded-xl border p-2.5 space-y-2 anim-toast-in ${
         won
           ? 'bg-[#122620]/92 border-[#36D399]/45'
           : draw
@@ -82,9 +82,9 @@ export const BattleRecapCard: React.FC<BattleRecapCardProps> = ({
       }`}
     >
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0">
           <Crown
-            size={15}
+            size={14}
             className={won ? 'text-[#36D399]' : draw ? 'text-[#F5C758]' : 'text-[#F2645D]'}
           />
           <span className="text-xs font-bold text-[#F5F1E8] truncate">
@@ -109,14 +109,14 @@ export const BattleRecapCard: React.FC<BattleRecapCardProps> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
         {summary.mvpDmg && (
-          <div className="rounded-lg bg-black/30 border border-white/10 px-2.5 py-2 flex items-center gap-2 min-w-0">
+          <div className="rounded-lg bg-black/30 border border-white/10 px-2 py-1.5 flex items-center gap-2 min-w-0">
             <ChampionPedestal sealId={equippedSeal} size="sm">
               <UnitEmblem
                 id={summary.mvpDmg.defId}
                 accent={CHAMP_BY_ID[summary.mvpDmg.defId]?.accent}
-                size={28}
+                size={24}
                 className="shrink-0"
               />
             </ChampionPedestal>
@@ -135,12 +135,12 @@ export const BattleRecapCard: React.FC<BattleRecapCardProps> = ({
         )}
 
         {summary.mvpTank && (
-          <div className="rounded-lg bg-black/30 border border-white/10 px-2.5 py-2 flex items-center gap-2 min-w-0">
+          <div className="rounded-lg bg-black/30 border border-white/10 px-2 py-1.5 flex items-center gap-2 min-w-0">
             <ChampionPedestal sealId={equippedSeal} size="sm">
               <UnitEmblem
                 id={summary.mvpTank.defId}
                 accent={CHAMP_BY_ID[summary.mvpTank.defId]?.accent}
-                size={28}
+                size={24}
                 className="shrink-0"
               />
             </ChampionPedestal>
@@ -159,12 +159,12 @@ export const BattleRecapCard: React.FC<BattleRecapCardProps> = ({
         )}
 
         {summary.mvpHeal && summary.mvpHeal.healingDone > 0 ? (
-          <div className="rounded-lg bg-black/30 border border-white/10 px-2.5 py-2 flex items-center gap-2 min-w-0">
+          <div className="rounded-lg bg-black/30 border border-white/10 px-2 py-1.5 flex items-center gap-2 min-w-0">
             <ChampionPedestal sealId={equippedSeal} size="sm">
               <UnitEmblem
                 id={summary.mvpHeal.defId}
                 accent={CHAMP_BY_ID[summary.mvpHeal.defId]?.accent}
-                size={28}
+                size={24}
                 className="shrink-0"
               />
             </ChampionPedestal>
@@ -181,17 +181,15 @@ export const BattleRecapCard: React.FC<BattleRecapCardProps> = ({
             </div>
           </div>
         ) : (
-          <div className="rounded-lg bg-black/30 border border-white/10 px-2.5 py-2 flex items-center gap-2 min-w-0">
-            <div className="w-7 h-7 rounded-lg bg-[#E7B04B]/14 border border-[#E7B04B]/35 flex items-center justify-center shrink-0">
-              <Sparkles size={14} className="text-[#F5C758]" />
+          <div className="rounded-lg bg-black/30 border border-white/10 px-2 py-1.5 flex items-center gap-2 min-w-0">
+            <div className="w-6 h-6 rounded-lg bg-[#E7B04B]/14 border border-[#E7B04B]/35 flex items-center justify-center shrink-0">
+              <Sparkles size={12} className="text-[#F5C758]" />
             </div>
             <div className="min-w-0">
               <div className="text-[10px] text-[#F5C758] font-semibold">Survivors</div>
               <div className="text-[11px] font-bold text-[#F5F1E8]">
-                {snapshot.units.filter((u) => u.team === 'a' && u.alive).length} Allies Left
-              </div>
-              <div className="font-mono text-[10px] text-[#B8C2D4]">
-                {snapshot.units.filter((u) => u.team === 'b' && u.alive).length} Enemies Left
+                {snapshot.units.filter((u) => u.team === 'a' && u.alive).length} Allies ·{' '}
+                {snapshot.units.filter((u) => u.team === 'b' && u.alive).length} Foes
               </div>
             </div>
           </div>

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
   AlertTriangle,
+  ArrowLeft,
   ArrowUpDown,
   ChevronRight,
   Coins,
@@ -2674,65 +2675,104 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
   // --- SETUP SCREEN ---
   if (phase === 'SETUP') {
     return (
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10">
-        <button
-          onClick={onBackToLobby}
-          className="text-sm text-[#9BA3B5] hover:text-[#ECE8DF] mb-6 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-        >
-          ← Back to Arena Lobby
-        </button>
+      <div className="max-w-[1720px] w-full mx-auto px-2.5 sm:px-4 py-4 space-y-4">
+        {/* Compact Header Strip (Matches Relic Blitz) */}
+        <div className="panel-surface rounded-xl px-3.5 py-2 shrink-0 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={onBackToLobby}
+              className="p-2 rounded-lg bg-[#141A2E] border border-white/12 hover:border-[#F5B742]/60 text-[#F2EEE4] cursor-pointer transition-colors"
+              aria-label="Back to lobby"
+              title="Back to Arena Lobby"
+            >
+              <ArrowLeft size={16} />
+            </button>
+            <img
+              src={ASSETS.crestCrownHex}
+              alt="Crown Hex emblem"
+              referrerPolicy="no-referrer"
+              className="w-9 h-9 rounded-lg object-cover border border-[#F5B742]/45 shrink-0"
+            />
+            <div>
+              <h1 className="font-display text-xl font-bold text-[#F2EEE4] leading-none">
+                Crown Hex
+              </h1>
+              <div className="text-[11px] text-[#9BA8C7] mt-0.5">
+                6×6 Tactical Grid Auto Battler · 23 Champions · 22 Weapons &amp; Relics
+              </div>
+            </div>
+          </div>
 
-        <div className="grid lg:grid-cols-12 gap-8 items-stretch">
-          <div className="lg:col-span-6 relative rounded-2xl overflow-hidden border border-[#343E4F] min-h-[340px]">
+          <div className="flex items-center gap-3 flex-wrap">
+            <CosmeticPaletteButton />
+            <button
+              onClick={() => {
+                sfx.click();
+                setShowQuickGuide(true);
+              }}
+              className="px-2.5 py-1.5 rounded-lg bg-[#1C222D] hover:bg-[#252D3B] border border-[#E7B04B]/40 text-xs font-medium text-[#F2C76E] inline-flex items-center gap-1 cursor-pointer"
+              title="Open Strategy Handbook (Traits, Recipes & AI Matchups)"
+            >
+              <HelpCircle size={13} />
+              Handbook
+            </button>
+          </div>
+        </div>
+
+        <section className="card-surface rounded-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch">
+          <div className="lg:col-span-5 relative min-h-[300px] lg:min-h-[420px]">
             <img
               src={ASSETS.crownHexCard}
               alt="Crown Hex miniature champions on dark stone hex board"
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#101318] via-[#101318]/65 to-transparent flex flex-col justify-end p-6">
-              <div className="text-xs text-[#E7B04B] font-medium mb-1">6×6 Tactical Grid Auto Battler</div>
-              <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#F5F1E8] tracking-tight">
-                Crown Hex
-              </h1>
-              <p className="text-sm text-[#D6D9E2] mt-2 leading-relaxed max-w-md">
-                Buy champions, stack 3 copies to Star Up, and forge glowing Weapons &amp; Mythic Relics across a 6×6 tactical arena.
-              </p>
-              <div className="mt-4 pt-3 border-t border-white/12 grid sm:grid-cols-3 gap-2 text-[11px] text-[#C8D0DF]">
-                <div className="bg-[#12161F]/85 rounded-lg px-2.5 py-2 border border-white/10">
-                  <div className="font-semibold text-[#52E5B0]">1. Front &amp; Back Rows</div>
-                  <div className="mt-0.5 leading-snug">Place Tanks on Row 4 Frontline and Ranged/Mages on Rows 5–6.</div>
+            <div className="absolute inset-0 bg-gradient-to-t from-[#0D1120] via-[#0D1120]/45 to-transparent" />
+            <div className="absolute bottom-5 left-5 right-5 space-y-3">
+              <div className="space-y-1">
+                <div className="text-xs font-semibold text-[#F5B742]">6×6 Tactical Grid · Forge &amp; Star-Up Arena</div>
+                <h2 className="font-display text-3xl sm:text-4xl font-bold text-[#F2EEE4]">
+                  Command the Crown Board
+                </h2>
+                <p className="text-xs sm:text-sm text-[#C5CEE3] leading-relaxed">
+                  Buy champions, stack 3 copies to Star Up, and forge glowing Weapons &amp; Mythic Relics across 6 rows.
+                </p>
+              </div>
+              <div className="grid sm:grid-cols-3 gap-2 text-[11px]">
+                <div className="p-2.5 rounded-xl bg-[#141A2E]/90 border border-[#36D399]/30 space-y-0.5">
+                  <div className="font-semibold text-[#52E5B0]">1. Front &amp; Back</div>
+                  <div className="text-[#C5CEE3] leading-snug">Tanks on Row 4 Frontline, Mages on Rows 5–6.</div>
                 </div>
-                <div className="bg-[#12161F]/85 rounded-lg px-2.5 py-2 border border-white/10">
-                  <div className="font-semibold text-[#E7B04B]">2. 3 Copies = Star Up</div>
-                  <div className="mt-0.5 leading-snug">Three ★1 heroes merge automatically — ascend up to ★5.</div>
+                <div className="p-2.5 rounded-xl bg-[#141A2E]/90 border border-[#F5B742]/30 space-y-0.5">
+                  <div className="font-semibold text-[#F5B742]">2. 3 Copies Merge</div>
+                  <div className="text-[#C5CEE3] leading-snug">Three ★1 heroes merge up to ★5 automatically.</div>
                 </div>
-                <div className="bg-[#12161F]/85 rounded-lg px-2.5 py-2 border border-white/10">
-                  <div className="font-semibold text-[#7CE8FF]">3. Forge &amp; Relics</div>
-                  <div className="mt-0.5 leading-snug">2 Parts = Weapon · 2 Weapons = Mythic Relic (up to 8/hero).</div>
+                <div className="p-2.5 rounded-xl bg-[#141A2E]/90 border border-[#7CE8FF]/30 space-y-0.5">
+                  <div className="font-semibold text-[#7CE8FF]">3. Forge Relics</div>
+                  <div className="text-[#C5CEE3] leading-snug">2 Parts = Weapon · 2 Weapons = Mythic Relic.</div>
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="lg:col-span-6 panel-surface rounded-2xl p-6 sm:p-8 flex flex-col justify-between gap-6">
-            <div className="space-y-6">
+          <div className="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between gap-6">
+            <div className="space-y-5">
               <div>
-                <h2 className="font-display text-xl font-semibold text-[#ECE8DF] mb-3">Match Mode</h2>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <h2 className="font-display text-lg font-semibold text-[#F2EEE4] mb-2.5">Match Mode</h2>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                   <button
                     onClick={() => { sfx.click(); setMode('solo'); }}
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                       mode === 'solo'
-                        ? 'border-[#E5A93B] bg-[#E5A93B]/10 text-[#ECE8DF]'
-                        : 'border-[#2C3446] bg-[#141821] text-[#9BA3B5] hover:border-[#465169]'
+                        ? 'border-[#F5B742] bg-[#F5B742]/12 text-[#F2EEE4]'
+                        : 'border-white/12 bg-[#141A2E]/90 text-[#9BA8C7] hover:border-[#F5B742]/50'
                     }`}
                   >
-                    <div className="flex items-center gap-1.5 font-semibold text-xs text-[#ECE8DF]">
-                      <Trophy size={14} className="text-[#E5A93B]" />
+                    <div className="flex items-center gap-1.5 font-semibold text-xs text-[#F2EEE4]">
+                      <Trophy size={14} className="text-[#F5B742]" />
                       Solo Cup
                     </div>
-                    <p className="text-[10px] text-[#9BA3B5] mt-1 leading-snug">
+                    <p className="text-[10px] text-[#9BA8C7] mt-1 leading-snug">
                       8-commander lobby &amp; PvE loot.
                     </p>
                   </button>
@@ -2741,11 +2781,11 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                     onClick={() => { sfx.click(); setMode('ladder'); }}
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                       mode === 'ladder'
-                        ? 'border-[#7CE8FF] bg-[#7CE8FF]/12 text-[#ECE8DF]'
-                        : 'border-[#2C3446] bg-[#141821] text-[#9BA3B5] hover:border-[#465169]'
+                        ? 'border-[#7CE8FF] bg-[#7CE8FF]/12 text-[#F2EEE4]'
+                        : 'border-white/12 bg-[#141A2E]/90 text-[#9BA8C7] hover:border-[#7CE8FF]/50'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-1 font-semibold text-xs text-[#ECE8DF]">
+                    <div className="flex items-center justify-between gap-1 font-semibold text-xs text-[#F2EEE4]">
                       <span className="inline-flex items-center gap-1">
                         <Medal size={14} className="text-[#7CE8FF]" />
                         AI Ladder
@@ -2760,15 +2800,15 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                     onClick={() => { sfx.click(); setMode('siege'); }}
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                       mode === 'siege'
-                        ? 'border-[#FF914D] bg-[#FF914D]/12 text-[#ECE8DF]'
-                        : 'border-[#2C3446] bg-[#141821] text-[#9BA3B5] hover:border-[#465169]'
+                        ? 'border-[#FF914D] bg-[#FF914D]/12 text-[#F2EEE4]'
+                        : 'border-white/12 bg-[#141A2E]/90 text-[#9BA8C7] hover:border-[#FF914D]/50'
                     }`}
                   >
-                    <div className="flex items-center gap-1.5 font-semibold text-xs text-[#ECE8DF]">
+                    <div className="flex items-center gap-1.5 font-semibold text-xs text-[#F2EEE4]">
                       <Flame size={14} className="text-[#FF914D]" />
                       Boss Siege
                     </div>
-                    <p className="text-[10px] text-[#9BA3B5] mt-1 leading-snug">
+                    <p className="text-[10px] text-[#9BA8C7] mt-1 leading-snug">
                       12 boss waves &amp; Vault Relics.
                     </p>
                   </button>
@@ -2777,21 +2817,21 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                     onClick={() => { sfx.click(); setMode('versus'); }}
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                       mode === 'versus'
-                        ? 'border-[#E5A93B] bg-[#E5A93B]/10 text-[#ECE8DF]'
-                        : 'border-[#2C3446] bg-[#141821] text-[#9BA3B5] hover:border-[#465169]'
+                        ? 'border-[#F5B742] bg-[#F5B742]/12 text-[#F2EEE4]'
+                        : 'border-white/12 bg-[#141A2E]/90 text-[#9BA8C7] hover:border-[#F5B742]/50'
                     }`}
                   >
-                    <div className="flex items-center gap-1.5 font-semibold text-xs text-[#ECE8DF]">
-                      <Users size={14} className="text-[#E5A93B]" />
+                    <div className="flex items-center gap-1.5 font-semibold text-xs text-[#F2EEE4]">
+                      <Users size={14} className="text-[#F5B742]" />
                       2P Duel
                     </div>
-                    <p className="text-[10px] text-[#9BA3B5] mt-1 leading-snug">
+                    <p className="text-[10px] text-[#9BA8C7] mt-1 leading-snug">
                       Local pass-and-play battle.
                     </p>
                   </button>
                 </div>
                 {mode === 'ladder' && (
-                  <div className="mt-2.5 p-2.5 rounded-xl bg-[#141820]/90 border border-[#7CE8FF]/30 text-[11px] space-y-1">
+                  <div className="mt-2.5 p-2.5 rounded-xl bg-[#141A2E]/90 border border-[#7CE8FF]/30 text-[11px] space-y-1">
                     <div className="font-semibold text-[#7CE8FF]">
                       AI Archetype Gauntlet (6 Strategists)
                     </div>
@@ -2804,7 +2844,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                             className={`px-1.5 py-0.5 rounded border ${
                               cleared
                                 ? 'bg-[#36D399]/15 border-[#36D399]/45 text-[#7CECC2]'
-                                : 'bg-[#1A202B] border-white/10 text-[#C5CEE3]'
+                                : 'bg-[#0F1422] border-white/10 text-[#C5CEE3]'
                             }`}
                           >
                             {cleared ? '✓ ' : ''}
@@ -2817,10 +2857,10 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                 )}
               </div>
 
-              <div className="flex items-center justify-between gap-4 py-3 border-y border-[#343E4F]">
+              <div className="flex items-center justify-between gap-4 py-3 border-y border-white/10">
                 <div>
-                  <div className="text-sm font-medium text-[#F5F1E8]">Preparation Countdown</div>
-                  <div className="text-xs text-[#A8B1C2]">
+                  <div className="text-sm font-medium text-[#F2EEE4]">Preparation Countdown</div>
+                  <div className="text-xs text-[#9BA8C7]">
                     {usePrepTimer ? '35s timer automatically triggers combat' : 'Relaxed pacing — click Start Combat when ready'}
                   </div>
                 </div>
@@ -2828,8 +2868,8 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                   onClick={() => { sfx.click(); setUsePrepTimer((v) => !v); }}
                   className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     usePrepTimer
-                      ? 'bg-[#E7B04B] text-[#101318]'
-                      : 'bg-[#1E2532] text-[#F5F1E8] border border-[#343E4F] hover:bg-[#273040]'
+                      ? 'bg-[#F5B742] text-[#101318]'
+                      : 'bg-[#141A2E] text-[#F2EEE4] border border-white/15 hover:border-[#F5B742]/50'
                   }`}
                 >
                   {usePrepTimer ? 'Timer On (35s)' : 'Timer Off'}
@@ -2837,10 +2877,10 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
               </div>
 
               <div>
-                <h2 className="font-display text-lg font-semibold text-[#F5F1E8] tracking-wide uppercase mb-2.5">
+                <h2 className="font-display text-lg font-semibold text-[#F2EEE4] mb-2.5">
                   Match Difficulty &amp; Starting Gold
                 </h2>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                   {(
                     [
                       { id: 'standard', label: 'Standard', desc: '16g · Lv.2 start' },
@@ -2857,12 +2897,12 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                       }}
                       className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                         difficulty === preset.id
-                          ? 'border-[#E7B04B] bg-[#E7B04B]/12'
-                          : 'border-white/10 bg-[#161B24] hover:border-white/25'
+                          ? 'border-[#F5B742] bg-[#F5B742]/12'
+                          : 'border-white/12 bg-[#141A2E]/90 hover:border-[#F5B742]/50'
                       }`}
                     >
-                      <div className="text-xs font-semibold text-[#F5F1E8]">{preset.label}</div>
-                      <div className="text-[11px] text-[#A8B1C2] mt-0.5">{preset.desc}</div>
+                      <div className="text-xs font-semibold text-[#F2EEE4]">{preset.label}</div>
+                      <div className="text-[11px] text-[#9BA8C7] mt-0.5">{preset.desc}</div>
                     </button>
                   ))}
                 </div>
@@ -2871,8 +2911,8 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
               {mode === 'solo' && (
                 <div className="flex items-center justify-between gap-4 py-2.5 border-t border-white/10">
                   <div>
-                    <div className="text-xs font-semibold text-[#F5F1E8]">Co-op Ally Assist</div>
-                    <div className="text-[11px] text-[#A8B1C2]">
+                    <div className="text-xs font-semibold text-[#F2EEE4]">Co-op Ally Assist</div>
+                    <div className="text-[11px] text-[#9BA8C7]">
                       Supply gifts every 2 rounds &amp; allied reinforcement on PvE boss waves
                     </div>
                   </div>
@@ -2881,7 +2921,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
                       coopAlly
                         ? 'bg-[#36D399]/18 border-[#36D399]/60 text-[#7CECC2]'
-                        : 'bg-[#1C222D] border-white/12 text-[#C7D0E4]'
+                        : 'bg-[#141A2E] border-white/12 text-[#C7D0E4]'
                     }`}
                   >
                     {coopAlly ? 'Ally On' : 'Ally Off'}
@@ -2889,18 +2929,18 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                 </div>
               )}
 
-              <div className="grid grid-cols-3 gap-3 text-center pt-1">
-                <div className="py-2">
-                  <div className="font-mono text-lg font-semibold text-[#F5F1E8] tabular-nums">18</div>
-                  <div className="text-xs text-[#A8B1C2]">Max Board Slots</div>
+              <div className="grid grid-cols-3 gap-3 text-center pt-1 rounded-xl bg-[#141A2E]/70 border border-white/10 px-3 py-2">
+                <div className="py-1">
+                  <div className="font-mono text-lg font-semibold text-[#F5B742] tabular-nums">18</div>
+                  <div className="text-[11px] text-[#9BA8C7]">Max Board Slots</div>
                 </div>
-                <div className="py-2 border-x border-white/10">
-                  <div className="font-mono text-lg font-semibold text-[#F5F1E8] tabular-nums">23</div>
-                  <div className="text-xs text-[#A8B1C2]">Champions</div>
+                <div className="py-1 border-x border-white/10">
+                  <div className="font-mono text-lg font-semibold text-[#7CE8FF] tabular-nums">23</div>
+                  <div className="text-[11px] text-[#9BA8C7]">Champions</div>
                 </div>
-                <div className="py-2">
-                  <div className="font-mono text-lg font-semibold text-[#F5F1E8] tabular-nums">22</div>
-                  <div className="text-xs text-[#A8B1C2]">Weapons &amp; Relics</div>
+                <div className="py-1">
+                  <div className="font-mono text-lg font-semibold text-[#36D399] tabular-nums">22</div>
+                  <div className="text-[11px] text-[#9BA8C7]">Weapons &amp; Relics</div>
                 </div>
               </div>
             </div>
@@ -2918,14 +2958,14 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                   sfx.click();
                   setSaveModalMode('load');
                 }}
-                className="py-3.5 px-5 rounded-xl bg-[#1C222D] hover:bg-[#252D3B] border border-white/15 text-[#F5F1E8] font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
+                className="py-3.5 px-5 rounded-xl bg-[#141A2E] hover:bg-[#1E2642] border border-white/15 hover:border-[#F5B742]/50 text-[#F2EEE4] font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
               >
-                <FolderOpen size={16} className="text-[#E7B04B]" />
+                <FolderOpen size={16} className="text-[#F5B742]" />
                 Load Save
               </button>
             </div>
           </div>
-        </div>
+        </section>
 
         {saveModalMode && (
           <SaveLoadModal
@@ -2936,6 +2976,12 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
             onClose={() => setSaveModalMode(null)}
           />
         )}
+
+        <QuickPlayGuide
+          game="crown-hex"
+          forceOpen={showQuickGuide}
+          onClose={() => setShowQuickGuide(false)}
+        />
       </div>
     );
   }
@@ -3113,6 +3159,20 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
       {/* Top Match HUD Bar */}
       <div className="panel-surface rounded-xl px-3 py-1.5 shrink-0 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 text-sm min-w-0">
+          <button
+            onClick={onBackToLobby}
+            className="p-1.5 rounded-lg bg-[#141A2E] border border-white/12 hover:border-[#F5B742]/60 text-[#F2EEE4] cursor-pointer shrink-0 transition-colors"
+            aria-label="Back to lobby"
+            title="Back to Arena Lobby"
+          >
+            <ArrowLeft size={15} />
+          </button>
+          <img
+            src={ASSETS.crestCrownHex}
+            alt="Crown Hex emblem"
+            referrerPolicy="no-referrer"
+            className="w-8 h-8 rounded-lg object-cover border border-[#F5B742]/45 shrink-0"
+          />
           <div className="flex items-center gap-1.5 whitespace-nowrap">
             <span className="font-display font-semibold text-[#ECE8DF]">
               {ladderTierInfo ? `Tier ${ladderTierInfo.tier} · Run ${ladderTierInfo.runInTier}/10` : `Round ${round}`}
@@ -5389,14 +5449,15 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
         </div>
       </div>
 
-      {/* ROUND SUMMARY MODAL with Explicit Surviving-Unit HP Damage Breakdown */}
+      {/* ROUND SUMMARY MODAL — Compact viewport-fit with pinned Continue button */}
       {phase === 'ROUND_SUMMARY' && roundSummary && (
-        <div className="fixed inset-0 z-50 overlay-scrim flex items-center justify-center p-4">
-          <div className="w-full max-w-lg modal-frame rounded-2xl p-6 sm:p-7 space-y-5 anim-toast-in">
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex items-start gap-3.5">
+        <div className="fixed inset-0 z-[90] overlay-scrim flex items-center justify-center p-3 sm:p-4">
+          <div className="w-full max-w-xl max-h-[90vh] flex flex-col modal-frame rounded-2xl p-4 sm:p-5 gap-3 anim-toast-in">
+            {/* Pinned Header */}
+            <div className="flex items-center justify-between gap-3 shrink-0 pb-2 border-b border-white/10">
+              <div className="flex items-center gap-3 min-w-0">
                 <div
-                  className={`w-12 h-12 rounded-xl flex items-center justify-center border shrink-0 ${
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 ${
                     roundSummary.winner === 'a'
                       ? 'bg-[#34A87F]/18 border-[#34A87F]/45 text-[#52D9A2]'
                       : roundSummary.winner === 'b'
@@ -5404,34 +5465,44 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                       : 'bg-[#E5A93B]/18 border-[#E5A93B]/45 text-[#F0BC5A]'
                   }`}
                 >
-                  {roundSummary.winner === 'a' ? <Trophy size={22} /> : <Swords size={22} />}
+                  {roundSummary.winner === 'a' ? <Trophy size={19} /> : <Swords size={19} />}
                 </div>
-                <div>
-                  <div className="text-xs text-[#C4A86B] font-medium mb-0.5">
+                <div className="min-w-0">
+                  <div className="text-[11px] text-[#C4A86B] font-medium truncate">
                     Round {roundSummary.round} vs {roundSummary.opponentName}
                   </div>
-                  <h2
-                    className={`font-display text-3xl font-semibold ${
-                      roundSummary.winner === 'a'
-                        ? 'text-[#52D9A2]'
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2
+                      className={`font-display text-xl sm:text-2xl font-semibold leading-tight ${
+                        roundSummary.winner === 'a'
+                          ? 'text-[#52D9A2]'
+                          : roundSummary.winner === 'b'
+                          ? 'text-[#F28B82]'
+                          : 'text-[#F0BC5A]'
+                      }`}
+                    >
+                      {roundSummary.winner === 'a'
+                        ? mode === 'versus'
+                          ? 'Player 1 Wins'
+                          : 'Round Victory'
                         : roundSummary.winner === 'b'
-                        ? 'text-[#F28B82]'
-                        : 'text-[#F0BC5A]'
-                    }`}
-                  >
-                    {roundSummary.winner === 'a'
-                      ? mode === 'versus'
-                        ? 'Player 1 Wins'
-                        : 'Round Victory'
-                      : roundSummary.winner === 'b'
-                      ? mode === 'versus'
-                        ? 'Player 2 Wins'
-                        : 'Round Defeat'
-                      : 'Round Draw'}
-                  </h2>
+                        ? mode === 'versus'
+                          ? 'Player 2 Wins'
+                          : 'Round Defeat'
+                        : 'Round Draw'}
+                    </h2>
+                    {roundSummary.winner === 'a' && (
+                      <VictoryStampBanner
+                        stampId={equippedCosmetics?.victoryStamp}
+                        size="sm"
+                        animateKey={`ch_rd_${roundSummary.round}`}
+                        labelOverride={mode === 'versus' ? 'PLAYER 1 TRIUMPH' : undefined}
+                      />
+                    )}
+                  </div>
                 </div>
               </div>
-              <div className="text-right font-mono text-xs text-[#F5C758] font-semibold tabular-nums pt-1">
+              <div className="text-right font-mono text-xs text-[#F5C758] font-semibold tabular-nums shrink-0">
                 +
                 {roundSummary.goldEarned.base +
                   roundSummary.goldEarned.interest +
@@ -5441,302 +5512,292 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
               </div>
             </div>
 
-            {roundSummary.winner === 'a' && (
-              <div className="flex justify-center">
-                <VictoryStampBanner
-                  stampId={equippedCosmetics?.victoryStamp}
-                  size="sm"
-                  animateKey={`ch_rd_${roundSummary.round}`}
-                  labelOverride={mode === 'versus' ? 'PLAYER 1 TRIUMPH' : undefined}
-                />
-              </div>
-            )}
-
-            {/* Explicit Surviving-Unit Damage Breakdown */}
-            {roundSummary.damageToPlayer && (
-              <div className="bg-[#231519]/90 border border-[#D95353]/35 rounded-xl p-4 space-y-2">
-                <div className="flex items-center justify-between text-xs font-semibold text-[#ECE8DF]">
-                  <span>{roundSummary.damageToPlayer.loserName} Health Damage</span>
-                  <span className="font-mono text-[#FF9E9E] tabular-nums">
-                    -{roundSummary.damageToPlayer.totalDamage} HP ({roundSummary.damageToPlayer.previousHp} →{' '}
-                    {roundSummary.damageToPlayer.newHp} HP)
-                  </span>
-                </div>
-                <div className="text-xs text-[#B8C0D1] space-y-1 font-mono tabular-nums">
-                  <div className="flex justify-between">
-                    <span>Round {roundSummary.round} base damage</span>
-                    <span>-{roundSummary.damageToPlayer.baseStageDamage}</span>
+            {/* Scrollable Body (condensed so most rounds fit without any scrolling) */}
+            <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-2.5">
+              {/* Explicit Surviving-Unit Damage Breakdown */}
+              {roundSummary.damageToPlayer && (
+                <div className="bg-[#231519]/90 border border-[#D95353]/35 rounded-xl p-3 space-y-1.5">
+                  <div className="flex items-center justify-between text-xs font-semibold text-[#ECE8DF]">
+                    <span>{roundSummary.damageToPlayer.loserName} Health Damage</span>
+                    <span className="font-mono text-[#FF9E9E] tabular-nums">
+                      -{roundSummary.damageToPlayer.totalDamage} HP ({roundSummary.damageToPlayer.previousHp} →{' '}
+                      {roundSummary.damageToPlayer.newHp} HP)
+                    </span>
                   </div>
-                  {roundSummary.damageToPlayer.unitBreakdown.map((u, i) => (
-                    <div key={i} className="flex justify-between text-[#E5E9F0]">
-                      <span>
-                        Surviving {u.name} ({u.star >= 4 ? `★${u.star}` : '★'.repeat(u.star)})
-                      </span>
-                      <span>-{u.damage}</span>
+                  <div className="text-[11px] text-[#B8C0D1] space-y-0.5 font-mono tabular-nums">
+                    <div className="flex justify-between">
+                      <span>Round {roundSummary.round} base damage</span>
+                      <span>-{roundSummary.damageToPlayer.baseStageDamage}</span>
                     </div>
-                  ))}
+                    {roundSummary.damageToPlayer.unitBreakdown.map((u, i) => (
+                      <div key={i} className="flex justify-between text-[#E5E9F0]">
+                        <span>
+                          Surviving {u.name} ({u.star >= 4 ? `★${u.star}` : '★'.repeat(u.star)})
+                        </span>
+                        <span>-{u.damage}</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
 
-            {/* Plain-English Battle Takeaway */}
-            {roundSummary.outcomeAnalysis && (
-              <div className="bg-[#151A23] border border-[#343E4F] rounded-xl p-3.5 space-y-1.5 text-left">
-                <div className="text-xs font-semibold text-[#E7B04B]">
-                  {roundSummary.outcomeAnalysis.headline}
+              {/* Compact Outcome Headline & Next Step Tip */}
+              {roundSummary.outcomeAnalysis && (
+                <div className="bg-[#151A23] border border-[#343E4F] rounded-xl px-3 py-2 space-y-1 text-left">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-[#E7B04B]">
+                      {roundSummary.outcomeAnalysis.headline}
+                    </span>
+                    {roundSummary.outcomeAnalysis.reasons[0] && (
+                      <span className="text-[11px] text-[#B8C0D1]">
+                        {roundSummary.outcomeAnalysis.reasons[0]}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-[#6FE3B5]">
+                    {roundSummary.outcomeAnalysis.nextStepTip}
+                  </div>
                 </div>
-                <div className="space-y-0.5 text-xs text-[#D6D9E2]">
-                  {roundSummary.outcomeAnalysis.reasons.map((reason, i) => (
-                    <div key={i}>• {reason}</div>
-                  ))}
-                </div>
-                <div className="text-xs text-[#6FE3B5] pt-1 border-t border-white/8">
-                  {roundSummary.outcomeAnalysis.nextStepTip}
-                </div>
-              </div>
-            )}
+              )}
 
-            {combatSnap && combatSnap.winner !== null && (
-              <div className="text-left">
-                <BattleRecapCard
-                  snapshot={combatSnap}
-                  roundLabel={`Round ${roundSummary.round}`}
-                />
-              </div>
-            )}
+              {combatSnap && combatSnap.winner !== null && (
+                <div className="text-left">
+                  <BattleRecapCard
+                    snapshot={combatSnap}
+                    roundLabel={`Round ${roundSummary.round}`}
+                  />
+                </div>
+              )}
 
-            {/* Gold & Loot */}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#A8B1C2] font-mono tabular-nums">
-              <span>Base +{roundSummary.goldEarned.base}g</span>
-              <span>Interest +{roundSummary.goldEarned.interest}g</span>
-              <span>Streak +{roundSummary.goldEarned.streak}g</span>
-              {roundSummary.goldEarned.victory > 0 && <span>Win +{roundSummary.goldEarned.victory}g</span>}
+              {/* Unified Rewards Strip: Gold + Health Recovered + Loot */}
+              <div className="rounded-xl bg-[#161B26]/90 border border-white/10 px-3 py-2 space-y-1.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[#A8B1C2] font-mono tabular-nums">
+                    <span>Base +{roundSummary.goldEarned.base}g</span>
+                    <span>Interest +{roundSummary.goldEarned.interest}g</span>
+                    <span>Streak +{roundSummary.goldEarned.streak}g</span>
+                    {roundSummary.goldEarned.victory > 0 && (
+                      <span className="text-[#F5C758]">Win +{roundSummary.goldEarned.victory}g</span>
+                    )}
+                  </div>
+                  {roundSummary.healthGained && roundSummary.healthGained.total > 0 && (
+                    <span className="font-mono text-[11px] font-semibold text-[#52E5B0] tabular-nums">
+                      +{roundSummary.healthGained.total} HP Recovered
+                    </span>
+                  )}
+                </div>
+
+                {roundSummary.lootDropped.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2.5 pt-1 border-t border-white/8">
+                    <span className="text-[10px] uppercase tracking-wider text-[#9BA8C7] font-mono">Loot:</span>
+                    {roundSummary.lootDropped.map((id, i) => (
+                      <ItemTooltip key={i} itemId={id} contextLabel="Round Loot Drop">
+                        <span className="inline-flex items-center gap-1 text-[11px] text-[#F5C758] font-medium cursor-help">
+                          <ItemIcon id={id} size={14} color={ITEMS[id].color} />
+                          {ITEMS[id].name}
+                        </span>
+                      </ItemTooltip>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {roundSummary.shrineAvailable && !shrineClaimed && (
+                <div className="bg-[#141A2E] border border-[#F5B742]/35 rounded-xl p-2.5 space-y-1.5">
+                  <div className="text-xs font-semibold text-[#F5B742]">Sanctuary Shrine Blessing — Choose One</div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    <button
+                      onClick={() => {
+                        sfx.heal();
+                        setCommanders((prev) =>
+                          prev.map((c, i) =>
+                            i === 0 ? { ...c, hp: Math.min(c.maxHp, c.hp + 15) } : c
+                          )
+                        );
+                        setShrineClaimed(true);
+                        showToast('Shrine blessing: +15 HP restored!');
+                      }}
+                      className="py-1.5 px-2 rounded-lg bg-[#1A332B] hover:bg-[#23453B] border border-[#36D399]/45 text-[11px] font-semibold text-[#7CECC2] cursor-pointer"
+                    >
+                      +15 HP Mend
+                    </button>
+                    <button
+                      onClick={() => {
+                        sfx.heal();
+                        setCommanders((prev) =>
+                          prev.map((c, i) =>
+                            i === 0
+                              ? { ...c, maxHp: c.maxHp + 10, hp: Math.min(c.maxHp + 10, c.hp + 10) }
+                              : c
+                          )
+                        );
+                        setShrineClaimed(true);
+                        showToast('Shrine blessing: +10 Max HP & +10 HP restored!');
+                      }}
+                      className="py-1.5 px-2 rounded-lg bg-[#152D38] hover:bg-[#1E3F4E] border border-[#7CE8FF]/45 text-[11px] font-semibold text-[#7CE8FF] cursor-pointer"
+                    >
+                      +10 Max HP &amp; Heal
+                    </button>
+                    <button
+                      onClick={() => {
+                        sfx.buy();
+                        setCommanders((prev) =>
+                          prev.map((c, i) => (i === 0 ? { ...c, gold: c.gold + 8 } : c))
+                        );
+                        setShrineClaimed(true);
+                        showToast('Shrine blessing: +8 Bonus Gold!');
+                      }}
+                      className="py-1.5 px-2 rounded-lg bg-[#2A2315] hover:bg-[#3A301C] border border-[#F5B742]/45 text-[11px] font-semibold text-[#FFCB63] cursor-pointer"
+                    >
+                      +8 Gold
+                    </button>
+                    <button
+                      onClick={() => {
+                        sfx.merge();
+                        setCommanders((prev) =>
+                          prev.map((c, i) => (i === 0 ? addXpToCommander(c, 8) : c))
+                        );
+                        setShrineClaimed(true);
+                        showToast('Shrine blessing: +8 XP gained!');
+                      }}
+                      className="py-1.5 px-2 rounded-lg bg-[#1B243E] hover:bg-[#253154] border border-[#6C9CE6]/45 text-[11px] font-semibold text-[#A8CBFA] cursor-pointer"
+                    >
+                      +8 XP
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {roundSummary.unitStats.length > 0 && (
+                <details className="rounded-xl bg-[#0D1324]/70 border border-white/10 px-3 py-2">
+                  <summary className="text-[11px] font-semibold text-[#9BA8C7] flex items-center justify-between cursor-pointer select-none list-none">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Activity size={12} className="text-[#5BA4F5]" />
+                      Unit Damage Breakdown (Click to expand &amp; inspect)
+                    </span>
+                    <span className="font-mono text-[10px] text-[#7D8BA8]">
+                      {roundSummary.unitStats.filter((u) => u.team === 'a').length} Allies
+                    </span>
+                  </summary>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 mt-2">
+                    {[...roundSummary.unitStats]
+                      .sort((a, b) => b.damageDealt - a.damageDealt)
+                      .slice(0, 6)
+                      .map((u, idx) => (
+                        <button
+                          key={`${u.defId}_${idx}`}
+                          type="button"
+                          onClick={() => {
+                            sfx.click();
+                            setBreakdownUnit({
+                              defId: u.defId,
+                              name: u.name,
+                              team: u.team,
+                              star: u.star,
+                              damageDealt: u.damageDealt,
+                              damageTaken: u.damageTaken,
+                              healingDone: u.healingDone,
+                              shieldsGranted: u.shieldsGranted,
+                              kills: u.kills,
+                              evades: u.evades,
+                              casts: u.casts,
+                              alive: u.alive,
+                              items: u.items,
+                              itemStars: u.itemStars,
+                            });
+                          }}
+                          className="px-2 py-1.5 rounded-lg bg-[#0D1324] hover:bg-[#17203A] border border-white/10 text-left cursor-pointer"
+                        >
+                          <div className="flex items-center justify-between text-[10px]">
+                            <span
+                              className="font-semibold truncate"
+                              style={{ color: u.team === 'a' ? '#7CECC2' : '#FFA8A4' }}
+                            >
+                              {u.name}
+                            </span>
+                            <span className="font-mono text-[#F5B742] shrink-0">{u.damageDealt}</span>
+                          </div>
+                          <div className="text-[9px] font-mono text-[#9BA8C7] flex justify-between">
+                            <span>{u.star >= 4 ? `★${u.star}` : '★'.repeat(u.star)}</span>
+                            <span>{u.kills} KO · {u.healingDone + u.shieldsGranted} H/S</span>
+                          </div>
+                        </button>
+                      ))}
+                  </div>
+                </details>
+              )}
             </div>
 
-            {roundSummary.lootDropped.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2.5 text-xs text-[#ECE8DF] bg-[#202736]/90 border border-[#E5A93B]/25 rounded-xl px-3.5 py-2.5">
-                {roundSummary.lootDropped.map((id, i) => (
-                  <ItemTooltip key={i} itemId={id} contextLabel="Round Loot Drop">
-                    <span className="inline-flex items-center gap-1.5 text-[#F5C758] font-medium cursor-help">
-                      <ItemIcon id={id} size={15} color={ITEMS[id].color} />
-                      {ITEMS[id].name}
-                    </span>
-                  </ItemTooltip>
-                ))}
-              </div>
-            )}
-
-            {roundSummary.healthGained && roundSummary.healthGained.total > 0 && (
-              <div className="bg-[#112A24]/90 border border-[#36D399]/35 rounded-xl p-3.5 text-xs font-mono tabular-nums space-y-1">
-                <div className="flex items-center justify-between font-semibold text-[#52E5B0]">
-                  <span>Health Recovered</span>
-                  <span>+{roundSummary.healthGained.total} HP</span>
-                </div>
-                <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-[#C8F7E6]">
-                  {roundSummary.healthGained.levelBonus > 0 && (
-                    <span>Level-Up +{roundSummary.healthGained.levelBonus}</span>
-                  )}
-                  {roundSummary.healthGained.winBonus > 0 && (
-                    <span>Win +{roundSummary.healthGained.winBonus}</span>
-                  )}
-                  {roundSummary.healthGained.pveBonus > 0 && (
-                    <span>NPC Clear +{roundSummary.healthGained.pveBonus}</span>
-                  )}
-                  {roundSummary.healthGained.coopBonus > 0 && (
-                    <span>Ally Gift +{roundSummary.healthGained.coopBonus}</span>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {roundSummary.shrineAvailable && !shrineClaimed && (
-              <div className="bg-[#141A2E] border border-[#F5B742]/35 rounded-xl p-3.5 space-y-2">
-                <div className="text-xs font-semibold text-[#F5B742]">Sanctuary Shrine Blessing — Choose One</div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  <button
-                    onClick={() => {
-                      sfx.heal();
-                      setCommanders((prev) =>
-                        prev.map((c, i) =>
-                          i === 0 ? { ...c, hp: Math.min(c.maxHp, c.hp + 15) } : c
-                        )
-                      );
-                      setShrineClaimed(true);
-                      showToast('Shrine blessing: +15 HP restored!');
-                    }}
-                    className="py-2 px-2 rounded-lg bg-[#1A332B] hover:bg-[#23453B] border border-[#36D399]/45 text-[11px] font-semibold text-[#7CECC2] cursor-pointer"
-                  >
-                    +15 HP Mend
-                  </button>
-                  <button
-                    onClick={() => {
-                      sfx.heal();
-                      setCommanders((prev) =>
-                        prev.map((c, i) =>
-                          i === 0
-                            ? { ...c, maxHp: c.maxHp + 10, hp: Math.min(c.maxHp + 10, c.hp + 10) }
-                            : c
-                        )
-                      );
-                      setShrineClaimed(true);
-                      showToast('Shrine blessing: +10 Max HP & +10 HP restored!');
-                    }}
-                    className="py-2 px-2 rounded-lg bg-[#152D38] hover:bg-[#1E3F4E] border border-[#7CE8FF]/45 text-[11px] font-semibold text-[#7CE8FF] cursor-pointer"
-                  >
-                    +10 Max HP &amp; Heal
-                  </button>
-                  <button
-                    onClick={() => {
-                      sfx.buy();
-                      setCommanders((prev) =>
-                        prev.map((c, i) => (i === 0 ? { ...c, gold: c.gold + 8 } : c))
-                      );
-                      setShrineClaimed(true);
-                      showToast('Shrine blessing: +8 Bonus Gold!');
-                    }}
-                    className="py-2 px-2 rounded-lg bg-[#2A2315] hover:bg-[#3A301C] border border-[#F5B742]/45 text-[11px] font-semibold text-[#FFCB63] cursor-pointer"
-                  >
-                    +8 Gold
-                  </button>
-                  <button
-                    onClick={() => {
-                      sfx.merge();
-                      setCommanders((prev) =>
-                        prev.map((c, i) => (i === 0 ? addXpToCommander(c, 8) : c))
-                      );
-                      setShrineClaimed(true);
-                      showToast('Shrine blessing: +8 XP gained!');
-                    }}
-                    className="py-2 px-2 rounded-lg bg-[#1B243E] hover:bg-[#253154] border border-[#6C9CE6]/45 text-[11px] font-semibold text-[#A8CBFA] cursor-pointer"
-                  >
-                    +8 XP
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {roundSummary.unitStats.length > 0 && (
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-semibold text-[#9BA8C7] flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1">
-                    <Activity size={12} className="text-[#5BA4F5]" />
-                    Combat Breakdown (Click unit for full report)
-                  </span>
-                  <span className="font-mono text-[10px] text-[#7D8BA8]">
-                    {roundSummary.unitStats.filter((u) => u.team === 'a').length} Allies
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-32 overflow-y-auto pr-0.5">
-                  {[...roundSummary.unitStats]
-                    .sort((a, b) => b.damageDealt - a.damageDealt)
-                    .slice(0, 6)
-                    .map((u, idx) => (
-                      <button
-                        key={`${u.defId}_${idx}`}
-                        type="button"
-                        onClick={() => {
-                          sfx.click();
-                          setBreakdownUnit({
-                            defId: u.defId,
-                            name: u.name,
-                            team: u.team,
-                            star: u.star,
-                            damageDealt: u.damageDealt,
-                            damageTaken: u.damageTaken,
-                            healingDone: u.healingDone,
-                            shieldsGranted: u.shieldsGranted,
-                            kills: u.kills,
-                            evades: u.evades,
-                            casts: u.casts,
-                            alive: u.alive,
-                            items: u.items,
-                            itemStars: u.itemStars,
-                          });
-                        }}
-                        className="px-2 py-1.5 rounded-lg bg-[#0D1324] hover:bg-[#17203A] border border-white/10 text-left cursor-pointer"
-                      >
-                        <div className="flex items-center justify-between text-[10px]">
-                          <span
-                            className="font-semibold truncate"
-                            style={{ color: u.team === 'a' ? '#7CECC2' : '#FFA8A4' }}
-                          >
-                            {u.name}
-                          </span>
-                          <span className="font-mono text-[#F5B742] shrink-0">{u.damageDealt}</span>
-                        </div>
-                        <div className="text-[9px] font-mono text-[#9BA8C7] flex justify-between">
-                          <span>{u.star >= 4 ? `★${u.star}` : '★'.repeat(u.star)}</span>
-                          <span>{u.kills} KO · {u.healingDone + u.shieldsGranted} H/S</span>
-                        </div>
-                      </button>
-                    ))}
-                </div>
-              </div>
-            )}
-
-            <button
-              onClick={advanceFromSummary}
-              className="w-full py-3.5 rounded-xl retro-cta font-semibold text-sm cursor-pointer"
-            >
-              {mode === 'ladder' && roundSummary.winner !== 'a' ? 'Adjust & Rematch Archetype' : 'Continue to Next Round'}
-            </button>
+            {/* Pinned Continue Footer — Always reachable without scrolling */}
+            <div className="shrink-0 pt-2 border-t border-white/10">
+              <button
+                onClick={advanceFromSummary}
+                className="w-full py-2.5 sm:py-3 rounded-xl retro-cta font-semibold text-sm cursor-pointer"
+              >
+                {mode === 'ladder' && roundSummary.winner !== 'a' ? 'Adjust & Rematch Archetype' : 'Continue to Next Round'}
+              </button>
+            </div>
           </div>
         </div>
       )}
 
-      {/* GAME OVER MODAL with Post-Match Progression Breakdown */}
+      {/* GAME OVER MODAL with Post-Match Progression Breakdown & Pinned Footer */}
       {phase === 'GAME_OVER' && gameOverInfo && (
-        <div className="fixed inset-0 z-50 overlay-scrim flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-lg modal-frame rounded-2xl p-6 sm:p-7 text-center space-y-4 anim-toast-in">
-            {gameOverInfo.won ? (
-              <VictoryStampBanner
-                stampId={equippedCosmetics?.victoryStamp}
-                size="md"
-                animateKey={`ch_end_${round}`}
-                labelOverride={gameOverInfo.title}
-              />
-            ) : (
-              <div className="w-14 h-14 mx-auto rounded-2xl bg-[#E5A93B]/15 border border-[#E5A93B]/40 flex items-center justify-center shadow-[0_0_28px_rgba(229,169,59,0.24)]">
-                <Trophy size={28} className="text-[#9BA3B5]" />
+        <div className="fixed inset-0 z-[90] overlay-scrim flex items-center justify-center p-3 sm:p-4">
+          <div className="w-full max-w-lg max-h-[90vh] flex flex-col modal-frame rounded-2xl p-5 sm:p-6 text-center gap-3 anim-toast-in">
+            <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-3">
+              {gameOverInfo.won ? (
+                <VictoryStampBanner
+                  stampId={equippedCosmetics?.victoryStamp}
+                  size="md"
+                  animateKey={`ch_end_${round}`}
+                  labelOverride={gameOverInfo.title}
+                />
+              ) : (
+                <div className="w-12 h-12 mx-auto rounded-2xl bg-[#E5A93B]/15 border border-[#E5A93B]/40 flex items-center justify-center shadow-[0_0_28px_rgba(229,169,59,0.24)]">
+                  <Trophy size={24} className="text-[#9BA3B5]" />
+                </div>
+              )}
+              <div>
+                <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#ECE8DF]">{gameOverInfo.title}</h2>
+                <p className="text-xs sm:text-sm text-[#A6AEC0] mt-1 leading-relaxed">{gameOverInfo.subtitle}</p>
               </div>
-            )}
-            <div>
-              <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#ECE8DF]">{gameOverInfo.title}</h2>
-              <p className="text-xs sm:text-sm text-[#A6AEC0] mt-1.5 leading-relaxed">{gameOverInfo.subtitle}</p>
+              {matchRewardsState && (
+                <PostMatchBreakdown
+                  xpEarned={matchRewardsState.xp}
+                  shardsEarned={matchRewardsState.shards}
+                  unitsDeployed={matchRewardsState.unitsDeployed}
+                  synergiesActivated={matchRewardsState.synergiesActivated}
+                  roundsSurvived={round}
+                  damageDealt={matchRewardsState.damageDealt}
+                />
+              )}
             </div>
-            {matchRewardsState && (
-              <PostMatchBreakdown
-                xpEarned={matchRewardsState.xp}
-                shardsEarned={matchRewardsState.shards}
-                unitsDeployed={matchRewardsState.unitsDeployed}
-                synergiesActivated={matchRewardsState.synergiesActivated}
-                roundsSurvived={round}
-                damageDealt={matchRewardsState.damageDealt}
-              />
-            )}
-            {gameOverInfo.won && mode !== 'versus' && (
-              <button
-                onClick={continueEndlessOrNextTier}
-                className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#193A32] to-[#1D3554] hover:from-[#214D43] hover:to-[#27466E] border border-[#7CE8FF]/55 text-[#7CE8FF] font-semibold text-sm transition-all cursor-pointer"
-              >
-                {mode === 'ladder'
-                  ? `Enter Next Ladder Tier (Runs ${round + 1}–${round + 10} · +20 Max HP & +35 Heal)`
-                  : `Continue Endless Mode (Round ${round + 1}+ · +20 Max HP & +35 Heal)`}
-              </button>
-            )}
-            <div className="grid grid-cols-2 gap-3 pt-1">
-              <button
-                onClick={() => startNewMatch(mode, difficulty)}
-                className="py-3 px-4 rounded-xl retro-cta font-semibold text-sm cursor-pointer"
-              >
-                Play Again
-              </button>
-              <button
-                onClick={onBackToLobby}
-                className="py-3 px-4 rounded-xl bg-[#1D2542] hover:bg-[#263156] border border-white/15 text-[#F4F2ED] font-semibold text-sm transition-colors cursor-pointer"
-              >
-                Arena Lobby
-              </button>
+            <div className="shrink-0 pt-2.5 border-t border-white/10 space-y-2">
+              {gameOverInfo.won && mode !== 'versus' && (
+                <button
+                  onClick={continueEndlessOrNextTier}
+                  className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#193A32] to-[#1D3554] hover:from-[#214D43] hover:to-[#27466E] border border-[#7CE8FF]/55 text-[#7CE8FF] font-semibold text-xs sm:text-sm transition-all cursor-pointer"
+                >
+                  {mode === 'ladder'
+                    ? `Enter Next Ladder Tier (Runs ${round + 1}–${round + 10} · +20 Max HP & +35 Heal)`
+                    : `Continue Endless Mode (Round ${round + 1}+ · +20 Max HP & +35 Heal)`}
+                </button>
+              )}
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  onClick={() => startNewMatch(mode, difficulty)}
+                  className="py-2.5 px-4 rounded-xl retro-cta font-semibold text-sm cursor-pointer"
+                >
+                  Play Again
+                </button>
+                <button
+                  onClick={onBackToLobby}
+                  className="py-2.5 px-4 rounded-xl bg-[#1D2542] hover:bg-[#263156] border border-white/15 text-[#F4F2ED] font-semibold text-sm transition-colors cursor-pointer"
+                >
+                  Arena Lobby
+                </button>
+              </div>
             </div>
           </div>
         </div>

@@ -1728,13 +1728,18 @@ export const CoopDoubleBoardGame: React.FC<CoopDoubleBoardGameProps> = ({ launch
           <button
             type="button"
             onClick={onExit}
-            className="text-xs text-[#A8B1C2] hover:text-[#F5F1E8] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+            className="p-1.5 rounded-lg bg-[#141A2E] border border-white/12 hover:border-[#F5B742]/60 text-[#F2EEE4] cursor-pointer shrink-0 transition-colors"
+            aria-label="Back to lobby"
             title="Leave room (autosaved to Saved Matches → 2v2 Co-op)"
           >
-            <ArrowLeft size={13} />
-            Lobby
+            <ArrowLeft size={15} />
           </button>
-          <span className="text-[#2D3546]">|</span>
+          <img
+            src={ASSETS.crestCrownHex}
+            alt="Crown Hex 2v2 Co-op emblem"
+            referrerPolicy="no-referrer"
+            className="w-7 h-7 rounded-lg object-cover border border-[#F5B742]/45 shrink-0"
+          />
           <button
             type="button"
             onClick={handleCopyCode}
@@ -2936,91 +2941,93 @@ export const CoopDoubleBoardGame: React.FC<CoopDoubleBoardGameProps> = ({ launch
                     roomState.phase === 'victory' ||
                     roomState.phase === 'gameover') && (
                     <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/55 backdrop-blur-[2px] rounded-xl p-3">
-                      <div className="modal-frame rounded-2xl px-6 py-5 text-center space-y-3 max-w-md w-full">
-                        {roomState.phase === 'victory' && (
-                          <VictoryStampBanner
-                            stampId={equippedCosmetics?.victoryStamp}
-                            size="md"
-                            animateKey={`coop_vic_${roomState.round}`}
-                            labelOverride="2V2 DOUBLE VICTORY"
-                          />
-                        )}
-                        {roomState.phase === 'result' && roomState.lastResult?.winner === 'a' && (
-                          <div className="flex justify-center">
+                      <div className="modal-frame rounded-2xl px-5 py-4 text-center flex flex-col max-h-full gap-2.5 max-w-md w-full">
+                        <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-2.5">
+                          {roomState.phase === 'victory' && (
                             <VictoryStampBanner
                               stampId={equippedCosmetics?.victoryStamp}
-                              size="sm"
-                              animateKey={`coop_rd_${roomState.round}`}
-                              labelOverride={`ROUND ${roomState.round} CLEARED`}
+                              size="md"
+                              animateKey={`coop_vic_${roomState.round}`}
+                              labelOverride="2V2 DOUBLE VICTORY"
                             />
-                          </div>
-                        )}
-                        <div className="font-display text-3xl font-bold text-[#F2EEE4]">
-                          {roomState.phase === 'victory'
-                            ? 'Double Victory!'
-                            : roomState.phase === 'gameover'
-                            ? 'Defeated'
-                            : roomState.lastResult?.winner === 'a'
-                            ? `Round ${roomState.round} Won!`
-                            : roomState.lastResult?.winner === 'draw'
-                            ? `Round ${roomState.round} Draw`
-                            : `Round ${roomState.round} Lost`}
-                        </div>
-                        {roomState.lastResult && (
-                          <p className="text-xs text-[#CBD4E6]">
-                            {roomState.lastResult.winner === 'b'
-                              ? `-${roomState.lastResult.damageTaken} Team HP · `
-                              : ''}
-                            +{roomState.lastResult.goldAwarded}g each (+4 XP)
-                            {roomState.lastResult.healed > 0
-                              ? ` · +${roomState.lastResult.healed} Team HP`
-                              : ''}
-                          </p>
-                        )}
-                        {waveRecap && (
-                          <div className="rounded-xl bg-[#0B0F1A]/85 border border-white/10 p-3 space-y-2 text-left text-[11px]">
-                            <div className="text-[10px] font-semibold uppercase tracking-wider text-[#94A1BE]">
-                              Wave Recap · Damage / Healing / Kills
+                          )}
+                          {roomState.phase === 'result' && roomState.lastResult?.winner === 'a' && (
+                            <div className="flex justify-center">
+                              <VictoryStampBanner
+                                stampId={equippedCosmetics?.victoryStamp}
+                                size="sm"
+                                animateKey={`coop_rd_${roomState.round}`}
+                                labelOverride={`ROUND ${roomState.round} CLEARED`}
+                              />
                             </div>
-                            {(
-                              [
-                                { label: roomState.host.name, color: '#F5B742', data: waveRecap.host },
-                                { label: roomState.guest?.name ?? 'Partner', color: '#7CE8FF', data: waveRecap.guest },
-                              ] as const
-                            ).map((row) => (
-                              <div key={row.label} className="space-y-1">
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="font-semibold truncate" style={{ color: row.color }}>
-                                    {row.label}
-                                  </span>
-                                  <span className="font-mono text-[#CBD4E6] shrink-0 tabular-nums">
-                                    {row.data.damage.toLocaleString()} dmg · {row.data.heal.toLocaleString()} heal · {row.data.kills} KO
-                                  </span>
-                                </div>
-                                <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
-                                  <div
-                                    className="h-full rounded-full transition-all duration-300"
-                                    style={{
-                                      width: `${Math.max(4, (row.data.damage / waveRecap.maxDmg) * 100)}%`,
-                                      background: row.color,
-                                    }}
-                                  />
-                                </div>
+                          )}
+                          <div className="font-display text-2xl sm:text-3xl font-bold text-[#F2EEE4]">
+                            {roomState.phase === 'victory'
+                              ? 'Double Victory!'
+                              : roomState.phase === 'gameover'
+                              ? 'Defeated'
+                              : roomState.lastResult?.winner === 'a'
+                              ? `Round ${roomState.round} Won!`
+                              : roomState.lastResult?.winner === 'draw'
+                              ? `Round ${roomState.round} Draw`
+                              : `Round ${roomState.round} Lost`}
+                          </div>
+                          {roomState.lastResult && (
+                            <p className="text-xs text-[#CBD4E6]">
+                              {roomState.lastResult.winner === 'b'
+                                ? `-${roomState.lastResult.damageTaken} Team HP · `
+                                : ''}
+                              +{roomState.lastResult.goldAwarded}g each (+4 XP)
+                              {roomState.lastResult.healed > 0
+                                ? ` · +${roomState.lastResult.healed} Team HP`
+                                : ''}
+                            </p>
+                          )}
+                          {waveRecap && (
+                            <div className="rounded-xl bg-[#0B0F1A]/85 border border-white/10 p-2.5 space-y-1.5 text-left text-[11px]">
+                              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#94A1BE]">
+                                Wave Recap · Damage / Healing / Kills
                               </div>
-                            ))}
-                          </div>
-                        )}
-                        {coopRewardBanner && (roomState.phase === 'victory' || roomState.phase === 'gameover') && (
-                          <div className="rounded-xl bg-[#36D399]/12 border border-[#36D399]/35 px-3 py-2 text-xs text-[#7CECC2] font-semibold">
-                            +{coopRewardBanner.xp} XP · +{coopRewardBanner.shards} Shards saved
-                            {coopRewardBanner.leveledUp ? ` · Level ${coopRewardBanner.newLevel}!` : ''}
-                          </div>
-                        )}
-                        {roomState.phase === 'result' && (
-                          <p className="text-[11px] text-[#94A1BE]">Next round starting in a moment...</p>
-                        )}
+                              {(
+                                [
+                                  { label: roomState.host.name, color: '#F5B742', data: waveRecap.host },
+                                  { label: roomState.guest?.name ?? 'Partner', color: '#7CE8FF', data: waveRecap.guest },
+                                ] as const
+                              ).map((row) => (
+                                <div key={row.label} className="space-y-1">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-semibold truncate" style={{ color: row.color }}>
+                                      {row.label}
+                                    </span>
+                                    <span className="font-mono text-[#CBD4E6] shrink-0 tabular-nums">
+                                      {row.data.damage.toLocaleString()} dmg · {row.data.heal.toLocaleString()} heal · {row.data.kills} KO
+                                    </span>
+                                  </div>
+                                  <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                                    <div
+                                      className="h-full rounded-full transition-all duration-300"
+                                      style={{
+                                        width: `${Math.max(4, (row.data.damage / waveRecap.maxDmg) * 100)}%`,
+                                        background: row.color,
+                                      }}
+                                    />
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          {coopRewardBanner && (roomState.phase === 'victory' || roomState.phase === 'gameover') && (
+                            <div className="rounded-xl bg-[#36D399]/12 border border-[#36D399]/35 px-3 py-1.5 text-xs text-[#7CECC2] font-semibold">
+                              +{coopRewardBanner.xp} XP · +{coopRewardBanner.shards} Shards saved
+                              {coopRewardBanner.leveledUp ? ` · Level ${coopRewardBanner.newLevel}!` : ''}
+                            </div>
+                          )}
+                          {roomState.phase === 'result' && (
+                            <p className="text-[11px] text-[#94A1BE]">Next round starting in a moment...</p>
+                          )}
+                        </div>
                         {(roomState.phase === 'victory' || roomState.phase === 'gameover') && yourSlot === 'host' && (
-                          <div className="flex items-center justify-center gap-2 pt-1">
+                          <div className="shrink-0 pt-2 border-t border-white/10 flex items-center justify-center gap-2">
                             {roomState.phase === 'victory' && (
                               <button
                                 type="button"

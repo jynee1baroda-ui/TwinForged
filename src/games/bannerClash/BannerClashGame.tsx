@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   Coins,
   FolderOpen,
   Hammer,
@@ -1303,154 +1304,194 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
   // --- SETUP SCREEN ---
   if (phase === 'SETUP') {
     return (
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10">
-        <button
-          onClick={onBackToLobby}
-          className="text-sm text-[#9BA3B5] hover:text-[#ECE8DF] mb-6 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-        >
-          ← Back to Arena Lobby
-        </button>
+      <div className="max-w-[1720px] w-full mx-auto px-2.5 sm:px-4 py-4 space-y-4">
+        {/* Compact Header Strip (Matches Relic Blitz) */}
+        <div className="panel-surface rounded-xl px-3.5 py-2 shrink-0 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={onBackToLobby}
+              className="p-2 rounded-lg bg-[#141A2E] border border-white/12 hover:border-[#F5B742]/60 text-[#F2EEE4] cursor-pointer transition-colors"
+              aria-label="Back to lobby"
+              title="Back to Arena Lobby"
+            >
+              <ArrowLeft size={16} />
+            </button>
+            <img
+              src={ASSETS.crestBannerClash}
+              alt="Banner Clash emblem"
+              referrerPolicy="no-referrer"
+              className="w-9 h-9 rounded-lg object-cover border border-[#F5B742]/45 shrink-0"
+            />
+            <div>
+              <h1 className="font-display text-xl font-bold text-[#F2EEE4] leading-none">
+                Banner Clash
+              </h1>
+              <div className="text-[11px] text-[#9BA8C7] mt-0.5">
+                5-Slot Horizontal Squad Auto Battler · 2 Companion Packs
+              </div>
+            </div>
+          </div>
 
-        <div className="grid lg:grid-cols-12 gap-8 items-stretch">
-          <div className="lg:col-span-6 relative rounded-2xl overflow-hidden border border-[#2C3446] min-h-[320px]">
+          <div className="flex items-center gap-3 flex-wrap">
+            <CosmeticPaletteButton />
+            <button
+              onClick={() => {
+                sfx.click();
+                setShowQuickGuide(true);
+              }}
+              className="px-2.5 py-1.5 rounded-lg bg-[#1C222D] hover:bg-[#252D3B] border border-[#E7B04B]/40 text-xs font-medium text-[#F2C76E] inline-flex items-center gap-1 cursor-pointer"
+              title="Open Strategy Handbook (Merges, Provisions & AI)"
+            >
+              <HelpCircle size={13} />
+              Handbook
+            </button>
+          </div>
+        </div>
+
+        <section className="card-surface rounded-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch">
+          <div className="lg:col-span-5 relative min-h-[300px] lg:min-h-[420px]">
             <img
               src={ASSETS.bannerClashCard}
               alt="Banner Clash woodland squad companions"
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#11141B] via-[#11141B]/65 to-transparent flex flex-col justify-end p-6">
-              <div className="text-xs text-[#E5A93B] font-medium mb-1">5-Slot Horizontal Squad Auto Battler</div>
-              <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#ECE8DF] tracking-tight">
-                Banner Clash
-              </h1>
-              <p className="text-sm text-[#C7CEDA] mt-2 leading-relaxed max-w-md">
-                Build a 5-companion battle line from left (backline) to right (Front Lead), merge duplicates, and equip Relics.
-              </p>
-              <div className="mt-4 pt-3 border-t border-white/12 grid sm:grid-cols-3 gap-2 text-[11px] text-[#C8D0DF]">
-                <div className="bg-[#12161F]/85 rounded-lg px-2.5 py-2 border border-white/10">
-                  <div className="font-semibold text-[#52E5B0]">1. Order Your Line</div>
-                  <div className="mt-0.5 leading-snug">Rightmost Front Lead fights first — keep buffers behind.</div>
+            <div className="absolute inset-0 bg-gradient-to-t from-[#0D1120] via-[#0D1120]/45 to-transparent" />
+            <div className="absolute bottom-5 left-5 right-5 space-y-3">
+              <div className="space-y-1">
+                <div className="text-xs font-semibold text-[#F5B742]">5-Slot Horizontal Bridge · Merge &amp; Clash</div>
+                <h2 className="font-display text-3xl sm:text-4xl font-bold text-[#F2EEE4]">
+                  Rally Your Warband Line
+                </h2>
+                <p className="text-xs sm:text-sm text-[#C5CEE3] leading-relaxed">
+                  Arrange a 5-companion line from backline to Front Lead, merge duplicates for XP, and equip Relics.
+                </p>
+              </div>
+              <div className="grid sm:grid-cols-3 gap-2 text-[11px]">
+                <div className="p-2.5 rounded-xl bg-[#141A2E]/90 border border-[#36D399]/30 space-y-0.5">
+                  <div className="font-semibold text-[#52E5B0]">1. Order Line</div>
+                  <div className="text-[#C5CEE3] leading-snug">Rightmost Front Lead fights first; buffers behind.</div>
                 </div>
-                <div className="bg-[#12161F]/85 rounded-lg px-2.5 py-2 border border-white/10">
-                  <div className="font-semibold text-[#E5A93B]">2. Merge Duplicates</div>
-                  <div className="mt-0.5 leading-snug">Drop copies together to gain XP &amp; level abilities.</div>
+                <div className="p-2.5 rounded-xl bg-[#141A2E]/90 border border-[#F5B742]/30 space-y-0.5">
+                  <div className="font-semibold text-[#F5B742]">2. Merge Copies</div>
+                  <div className="text-[#C5CEE3] leading-snug">Drop duplicates together to level up abilities.</div>
                 </div>
-                <div className="bg-[#12161F]/85 rounded-lg px-2.5 py-2 border border-white/10">
+                <div className="p-2.5 rounded-xl bg-[#141A2E]/90 border border-[#7CE8FF]/30 space-y-0.5">
                   <div className="font-semibold text-[#7CE8FF]">3. Food &amp; Relics</div>
-                  <div className="mt-0.5 leading-snug">Feed 3g provisions, forge 6g Relic Crates, or use Vault Relics.</div>
+                  <div className="text-[#C5CEE3] leading-snug">Feed 3g provisions or open 6g Relic Crates.</div>
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="lg:col-span-6 panel-surface rounded-2xl p-6 sm:p-8 flex flex-col justify-between gap-6">
+          <div className="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between gap-6">
             <div className="space-y-5">
               <div>
-                <h2 className="font-display text-lg font-semibold text-[#ECE8DF] mb-2.5">Match Mode</h2>
+                <h2 className="font-display text-lg font-semibold text-[#F2EEE4] mb-2.5">Match Mode</h2>
                 <div className="grid grid-cols-3 gap-2.5">
                   <button
                     onClick={() => { sfx.click(); setMode('solo'); }}
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                       mode === 'solo'
-                        ? 'border-[#E5A93B] bg-[#E5A93B]/10'
-                        : 'border-[#2C3446] bg-[#141821] hover:border-[#465169]'
+                        ? 'border-[#F5B742] bg-[#F5B742]/12'
+                        : 'border-white/12 bg-[#141A2E]/90 hover:border-[#F5B742]/50'
                     }`}
                   >
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#ECE8DF]">
-                      <Trophy size={14} className="text-[#E5A93B]" />
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#F2EEE4]">
+                      <Trophy size={14} className="text-[#F5B742]" />
                       Solo Run
                     </div>
-                    <div className="text-[11px] text-[#9BA3B5] mt-1">10 trophies</div>
+                    <div className="text-[11px] text-[#9BA8C7] mt-1">10 trophies</div>
                   </button>
                   <button
                     onClick={() => { sfx.click(); setMode('gauntlet'); }}
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                       mode === 'gauntlet'
                         ? 'border-[#7CE8FF] bg-[#7CE8FF]/12'
-                        : 'border-[#2C3446] bg-[#141821] hover:border-[#465169]'
+                        : 'border-white/12 bg-[#141A2E]/90 hover:border-[#7CE8FF]/50'
                     }`}
                   >
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#ECE8DF]">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#F2EEE4]">
                       <Swords size={14} className="text-[#7CE8FF]" />
                       Gauntlet
                     </div>
-                    <div className="text-[11px] text-[#9BA3B5] mt-1">7 elite waves</div>
+                    <div className="text-[11px] text-[#9BA8C7] mt-1">7 elite waves</div>
                   </button>
                   <button
                     onClick={() => { sfx.click(); setMode('versus'); }}
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                       mode === 'versus'
-                        ? 'border-[#E5A93B] bg-[#E5A93B]/10'
-                        : 'border-[#2C3446] bg-[#141821] hover:border-[#465169]'
+                        ? 'border-[#F5B742] bg-[#F5B742]/12'
+                        : 'border-white/12 bg-[#141A2E]/90 hover:border-[#F5B742]/50'
                     }`}
                   >
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#ECE8DF]">
-                      <Users size={14} className="text-[#E5A93B]" />
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#F2EEE4]">
+                      <Users size={14} className="text-[#F5B742]" />
                       2P Duel
                     </div>
-                    <div className="text-[11px] text-[#9BA3B5] mt-1">Local vs friend</div>
+                    <div className="text-[11px] text-[#9BA8C7] mt-1">Local vs friend</div>
                   </button>
                 </div>
               </div>
 
               <div>
-                <h2 className="font-display text-lg font-semibold text-[#ECE8DF] mb-2.5">Companion Pack</h2>
+                <h2 className="font-display text-lg font-semibold text-[#F2EEE4] mb-2.5">Companion Pack</h2>
                 <div className="grid grid-cols-2 gap-3">
                   <button
                     onClick={() => { sfx.click(); setPack('woodland'); }}
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                       pack === 'woodland'
-                        ? 'border-[#34A87F] bg-[#34A87F]/12'
-                        : 'border-[#2C3446] bg-[#141821] hover:border-[#465169]'
+                        ? 'border-[#36D399] bg-[#36D399]/12'
+                        : 'border-white/12 bg-[#141A2E]/90 hover:border-[#36D399]/50'
                     }`}
                   >
-                    <div className="text-sm font-semibold text-[#ECE8DF]">Woodland Pack</div>
-                    <div className="text-[11px] text-[#9BA3B5] mt-0.5">Snipers, armor & scaling</div>
+                    <div className="text-sm font-semibold text-[#F2EEE4]">Woodland Pack</div>
+                    <div className="text-[11px] text-[#9BA8C7] mt-0.5">Snipers, armor &amp; scaling</div>
                   </button>
                   <button
                     onClick={() => { sfx.click(); setPack('ironhaven'); }}
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                       pack === 'ironhaven'
-                        ? 'border-[#6C9CE6] bg-[#6C9CE6]/12'
-                        : 'border-[#2C3446] bg-[#141821] hover:border-[#465169]'
+                        ? 'border-[#7CE8FF] bg-[#7CE8FF]/12'
+                        : 'border-white/12 bg-[#141A2E]/90 hover:border-[#7CE8FF]/50'
                     }`}
                   >
-                    <div className="text-sm font-semibold text-[#ECE8DF]">Ironhaven Pack</div>
-                    <div className="text-[11px] text-[#9BA3B5] mt-0.5">Summons, fury & tonics</div>
+                    <div className="text-sm font-semibold text-[#F2EEE4]">Ironhaven Pack</div>
+                    <div className="text-[11px] text-[#9BA8C7] mt-0.5">Summons, fury &amp; tonics</div>
                   </button>
                 </div>
               </div>
 
               <div>
-                <h2 className="font-display text-lg font-semibold text-[#ECE8DF] mb-2.5">Health Tracking Rule</h2>
+                <h2 className="font-display text-lg font-semibold text-[#F2EEE4] mb-2.5">Health Tracking Rule</h2>
                 <div className="grid grid-cols-2 gap-3">
                   <button
                     onClick={() => { sfx.click(); setHealthRule('hearts'); }}
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                       healthRule === 'hearts'
-                        ? 'border-[#E5A93B] bg-[#E5A93B]/10'
-                        : 'border-[#2C3446] bg-[#141821]'
+                        ? 'border-[#F5B742] bg-[#F5B742]/12'
+                        : 'border-white/12 bg-[#141A2E]/90 hover:border-[#F5B742]/50'
                     }`}
                   >
-                    <div className="text-sm font-semibold text-[#ECE8DF]">5 Hearts</div>
-                    <div className="text-[11px] text-[#9BA3B5] mt-0.5">Lose 1 heart per defeat</div>
+                    <div className="text-sm font-semibold text-[#F2EEE4]">5 Hearts</div>
+                    <div className="text-[11px] text-[#9BA8C7] mt-0.5">Lose 1 heart per defeat</div>
                   </button>
                   <button
                     onClick={() => { sfx.click(); setHealthRule('hp'); }}
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                       healthRule === 'hp'
-                        ? 'border-[#E5A93B] bg-[#E5A93B]/10'
-                        : 'border-[#2C3446] bg-[#141821]'
+                        ? 'border-[#F5B742] bg-[#F5B742]/12'
+                        : 'border-white/12 bg-[#141A2E]/90 hover:border-[#F5B742]/50'
                     }`}
                   >
-                    <div className="text-sm font-semibold text-[#ECE8DF]">50 HP Brawl</div>
-                    <div className="text-[11px] text-[#9BA3B5] mt-0.5">Damage scales by survivors</div>
+                    <div className="text-sm font-semibold text-[#F2EEE4]">50 HP Brawl</div>
+                    <div className="text-[11px] text-[#9BA8C7] mt-0.5">Damage scales by survivors</div>
                   </button>
                 </div>
               </div>
+
               <div>
-                <h2 className="font-display text-lg font-semibold text-[#F4F2ED] tracking-wide uppercase mb-2.5">
+                <h2 className="font-display text-lg font-semibold text-[#F2EEE4] mb-2.5">
                   New Game Preset
                 </h2>
                 <div className="grid grid-cols-3 gap-2.5">
@@ -1470,11 +1511,11 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
                       className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                         difficulty === preset.id
                           ? 'border-[#F5B742] bg-[#F5B742]/12'
-                          : 'border-white/10 bg-[#141A2E] hover:border-white/25'
+                          : 'border-white/12 bg-[#141A2E]/90 hover:border-[#F5B742]/50'
                       }`}
                     >
-                      <div className="text-xs font-semibold text-[#F4F2ED]">{preset.label}</div>
-                      <div className="text-[11px] text-[#94A1BE] mt-0.5">{preset.desc}</div>
+                      <div className="text-xs font-semibold text-[#F2EEE4]">{preset.label}</div>
+                      <div className="text-[11px] text-[#9BA8C7] mt-0.5">{preset.desc}</div>
                     </button>
                   ))}
                 </div>
@@ -1483,8 +1524,8 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
               {mode === 'solo' && (
                 <div className="flex items-center justify-between gap-4 py-2.5 border-t border-white/10">
                   <div>
-                    <div className="text-xs font-semibold text-[#F4F2ED]">Co-op Ally Assist</div>
-                    <div className="text-[11px] text-[#94A1BE]">
+                    <div className="text-xs font-semibold text-[#F2EEE4]">Co-op Ally Assist</div>
+                    <div className="text-[11px] text-[#9BA8C7]">
                       Receive gifts every 2 turns &amp; +1/+1 frontline aid from Turn 5
                     </div>
                   </div>
@@ -1493,7 +1534,7 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
                       coopAlly
                         ? 'bg-[#36D399]/18 border-[#36D399]/60 text-[#7CECC2]'
-                        : 'bg-[#1D2542] border-white/12 text-[#C7D0E4]'
+                        : 'bg-[#141A2E] border-white/12 text-[#C7D0E4]'
                     }`}
                   >
                     {coopAlly ? 'Ally On' : 'Ally Off'}
@@ -1515,14 +1556,14 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
                   sfx.click();
                   setSaveModalMode('load');
                 }}
-                className="py-3.5 px-5 rounded-xl bg-[#1D2542] hover:bg-[#263156] border border-white/15 text-[#F4F2ED] font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
+                className="py-3.5 px-5 rounded-xl bg-[#141A2E] hover:bg-[#1E2642] border border-white/15 hover:border-[#F5B742]/50 text-[#F2EEE4] font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <FolderOpen size={16} className="text-[#F5B742]" />
                 Load Save
               </button>
             </div>
           </div>
-        </div>
+        </section>
 
         {saveModalMode && (
           <SaveLoadModal
@@ -1533,6 +1574,12 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
             onClose={() => setSaveModalMode(null)}
           />
         )}
+
+        <QuickPlayGuide
+          game="banner-clash"
+          forceOpen={showQuickGuide}
+          onClose={() => setShowQuickGuide(false)}
+        />
       </div>
     );
   }
@@ -1584,6 +1631,20 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
       {/* Top HUD Bar */}
       <div className="panel-surface rounded-xl px-3 py-1.5 shrink-0 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 text-sm min-w-0">
+          <button
+            onClick={onBackToLobby}
+            className="p-1.5 rounded-lg bg-[#141A2E] border border-white/12 hover:border-[#F5B742]/60 text-[#F2EEE4] cursor-pointer shrink-0 transition-colors"
+            aria-label="Back to lobby"
+            title="Back to Arena Lobby"
+          >
+            <ArrowLeft size={15} />
+          </button>
+          <img
+            src={ASSETS.crestBannerClash}
+            alt="Banner Clash emblem"
+            referrerPolicy="no-referrer"
+            className="w-8 h-8 rounded-lg object-cover border border-[#F5B742]/45 shrink-0"
+          />
           <span className="font-display font-semibold text-[#ECE8DF]">Turn {turn}</span>
           <span className="text-[#4B556B]">·</span>
           <span className="text-xs text-[#9BA3B5] truncate">
@@ -2546,77 +2607,79 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
         </div>
       )}
 
-      {/* ROUND RESULT MODAL */}
+      {/* ROUND RESULT MODAL — Viewport-fit with pinned Continue footer */}
       {phase === 'RESULT' && lastOutcome && (
-        <div className="fixed inset-0 z-50 overlay-scrim flex items-center justify-center p-4">
-          <div className="w-full max-w-md modal-frame rounded-2xl p-6 sm:p-7 space-y-5 anim-toast-in">
-            <div className="flex items-start gap-4">
-              <div
-                className={`w-12 h-12 rounded-xl flex items-center justify-center border shrink-0 ${
-                  lastOutcome.winner === 'a'
-                    ? 'bg-[#34A87F]/18 border-[#34A87F]/45 text-[#52D9A2]'
-                    : lastOutcome.winner === 'b'
-                    ? 'bg-[#D95353]/18 border-[#D95353]/45 text-[#F28B82]'
-                    : 'bg-[#E5A93B]/18 border-[#E5A93B]/45 text-[#F0BC5A]'
-                }`}
-              >
-                {lastOutcome.winner === 'a' ? <Trophy size={22} /> : <Swords size={22} />}
-              </div>
-              <div>
-                <div className="text-xs text-[#C4A86B] font-medium mb-0.5">Turn {turn} Clash Complete</div>
-                <h2
-                  className={`font-display text-3xl font-semibold ${
+        <div className="fixed inset-0 z-[90] overlay-scrim flex items-center justify-center p-3 sm:p-4">
+          <div className="w-full max-w-md max-h-[90vh] flex flex-col modal-frame rounded-2xl p-5 sm:p-6 gap-3.5 anim-toast-in">
+            <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-3">
+              <div className="flex items-start gap-3.5">
+                <div
+                  className={`w-11 h-11 rounded-xl flex items-center justify-center border shrink-0 ${
                     lastOutcome.winner === 'a'
-                      ? 'text-[#52D9A2]'
+                      ? 'bg-[#34A87F]/18 border-[#34A87F]/45 text-[#52D9A2]'
                       : lastOutcome.winner === 'b'
-                      ? 'text-[#F28B82]'
-                      : 'text-[#F0BC5A]'
+                      ? 'bg-[#D95353]/18 border-[#D95353]/45 text-[#F28B82]'
+                      : 'bg-[#E5A93B]/18 border-[#E5A93B]/45 text-[#F0BC5A]'
                   }`}
                 >
-                  {lastOutcome.winner === 'a'
-                    ? mode === 'versus'
-                      ? 'Player 1 Wins'
-                      : 'Victory'
-                    : lastOutcome.winner === 'b'
-                    ? mode === 'versus'
-                      ? 'Player 2 Wins'
-                      : 'Defeat'
-                    : 'Draw'}
-                </h2>
-                <p className="text-sm text-[#C5CAD4] mt-1">{lastOutcome.summaryLine}</p>
+                  {lastOutcome.winner === 'a' ? <Trophy size={20} /> : <Swords size={20} />}
+                </div>
+                <div>
+                  <div className="text-xs text-[#C4A86B] font-medium mb-0.5">Turn {turn} Clash Complete</div>
+                  <h2
+                    className={`font-display text-2xl sm:text-3xl font-semibold leading-tight ${
+                      lastOutcome.winner === 'a'
+                        ? 'text-[#52D9A2]'
+                        : lastOutcome.winner === 'b'
+                        ? 'text-[#F28B82]'
+                        : 'text-[#F0BC5A]'
+                    }`}
+                  >
+                    {lastOutcome.winner === 'a'
+                      ? mode === 'versus'
+                        ? 'Player 1 Wins'
+                        : 'Victory'
+                      : lastOutcome.winner === 'b'
+                      ? mode === 'versus'
+                        ? 'Player 2 Wins'
+                        : 'Defeat'
+                      : 'Draw'}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-[#C5CAD4] mt-1">{lastOutcome.summaryLine}</p>
+                </div>
               </div>
+
+              {lastOutcome.winner === 'a' && (
+                <div className="flex justify-center">
+                  <VictoryStampBanner
+                    stampId={equippedCosmetics?.victoryStamp}
+                    size="sm"
+                    animateKey={`bc_rd_${turn}`}
+                    labelOverride={mode === 'versus' ? 'PLAYER 1 VICTORY' : undefined}
+                  />
+                </div>
+              )}
+
+              {lastOutcome.loserName && (
+                <div className="bg-[#231519]/90 border border-[#D95353]/35 rounded-xl p-3 text-xs font-mono tabular-nums flex items-center justify-between">
+                  <span className="text-[#ECE8DF]">{lastOutcome.loserName} Damage</span>
+                  <span className="text-[#FF9E9E] font-semibold">
+                    {healthRule === 'hp'
+                      ? `-${lastOutcome.damageApplied} HP (${Math.max(lastOutcome.survivingA, lastOutcome.survivingB)} surviving)`
+                      : '-1 Heart'}
+                  </span>
+                </div>
+              )}
+
+              {lastOutcome.healApplied > 0 && (
+                <div className="bg-[#112A24]/90 border border-[#36D399]/35 rounded-xl p-3 text-xs font-mono tabular-nums flex items-center justify-between">
+                  <span className="text-[#E8FFF5]">NPC Victory Recovery</span>
+                  <span className="text-[#52E5B0] font-semibold">+{lastOutcome.healApplied} HP</span>
+                </div>
+              )}
             </div>
 
-            {lastOutcome.winner === 'a' && (
-              <div className="flex justify-center">
-                <VictoryStampBanner
-                  stampId={equippedCosmetics?.victoryStamp}
-                  size="sm"
-                  animateKey={`bc_rd_${turn}`}
-                  labelOverride={mode === 'versus' ? 'PLAYER 1 VICTORY' : undefined}
-                />
-              </div>
-            )}
-
-            {lastOutcome.loserName && (
-              <div className="bg-[#231519]/90 border border-[#D95353]/35 rounded-xl p-3.5 text-xs font-mono tabular-nums flex items-center justify-between">
-                <span className="text-[#ECE8DF]">{lastOutcome.loserName} Damage</span>
-                <span className="text-[#FF9E9E] font-semibold">
-                  {healthRule === 'hp'
-                    ? `-${lastOutcome.damageApplied} HP (${Math.max(lastOutcome.survivingA, lastOutcome.survivingB)} surviving)`
-                    : '-1 Heart'}
-                </span>
-              </div>
-            )}
-
-            {lastOutcome.healApplied > 0 && (
-              <div className="bg-[#112A24]/90 border border-[#36D399]/35 rounded-xl p-3 text-xs font-mono tabular-nums flex items-center justify-between">
-                <span className="text-[#E8FFF5]">NPC Victory Recovery</span>
-                <span className="text-[#52E5B0] font-semibold">+{lastOutcome.healApplied} HP</span>
-              </div>
-            )}
-
-            <div className="flex gap-2.5">
+            <div className="shrink-0 pt-2 border-t border-white/10 flex gap-2.5">
               <button
                 onClick={() => {
                   sfx.click();
@@ -2624,13 +2687,13 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
                   setBattlePaused(false);
                   setPhase('BATTLE');
                 }}
-                className="py-3.5 px-4 rounded-xl bg-[#1D2542] hover:bg-[#263156] border border-white/15 text-[#F4F2ED] font-semibold text-sm transition-colors cursor-pointer whitespace-nowrap"
+                className="py-2.5 px-4 rounded-xl bg-[#1D2542] hover:bg-[#263156] border border-white/15 text-[#F4F2ED] font-semibold text-sm transition-colors cursor-pointer whitespace-nowrap"
               >
                 Replay
               </button>
               <button
                 onClick={applyResultAndContinue}
-                className="flex-1 py-3.5 rounded-xl retro-cta font-semibold text-sm cursor-pointer"
+                className="flex-1 py-2.5 rounded-xl retro-cta font-semibold text-sm cursor-pointer"
               >
                 Continue to Turn {turn + 1}
               </button>
@@ -2639,46 +2702,48 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
         </div>
       )}
 
-      {/* GAME OVER MODAL with Post-Match Progression Breakdown */}
+      {/* GAME OVER MODAL with Post-Match Progression Breakdown & Pinned Footer */}
       {phase === 'GAME_OVER' && gameOverInfo && (
-        <div className="fixed inset-0 z-50 overlay-scrim flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-lg modal-frame rounded-2xl p-6 sm:p-7 text-center space-y-4 anim-toast-in">
-            {gameOverInfo.won ? (
-              <VictoryStampBanner
-                stampId={equippedCosmetics?.victoryStamp}
-                size="md"
-                animateKey={`bc_end_${turn}`}
-                labelOverride={gameOverInfo.title}
-              />
-            ) : (
-              <div className="w-14 h-14 mx-auto rounded-2xl bg-[#E5A93B]/15 border border-[#E5A93B]/40 flex items-center justify-center shadow-[0_0_28px_rgba(229,169,59,0.24)]">
-                <Trophy size={28} className="text-[#9BA3B5]" />
+        <div className="fixed inset-0 z-[90] overlay-scrim flex items-center justify-center p-3 sm:p-4">
+          <div className="w-full max-w-lg max-h-[90vh] flex flex-col modal-frame rounded-2xl p-5 sm:p-6 text-center gap-3 anim-toast-in">
+            <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-3">
+              {gameOverInfo.won ? (
+                <VictoryStampBanner
+                  stampId={equippedCosmetics?.victoryStamp}
+                  size="md"
+                  animateKey={`bc_end_${turn}`}
+                  labelOverride={gameOverInfo.title}
+                />
+              ) : (
+                <div className="w-12 h-12 mx-auto rounded-2xl bg-[#E5A93B]/15 border border-[#E5A93B]/40 flex items-center justify-center shadow-[0_0_28px_rgba(229,169,59,0.24)]">
+                  <Trophy size={24} className="text-[#9BA3B5]" />
+                </div>
+              )}
+              <div>
+                <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#ECE8DF]">{gameOverInfo.title}</h2>
+                <p className="text-xs sm:text-sm text-[#A6AEC0] mt-1 leading-relaxed">{gameOverInfo.subtitle}</p>
               </div>
-            )}
-            <div>
-              <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#ECE8DF]">{gameOverInfo.title}</h2>
-              <p className="text-xs sm:text-sm text-[#A6AEC0] mt-1.5 leading-relaxed">{gameOverInfo.subtitle}</p>
+              {matchRewardsState && (
+                <PostMatchBreakdown
+                  xpEarned={matchRewardsState.xp}
+                  shardsEarned={matchRewardsState.shards}
+                  unitsDeployed={matchRewardsState.unitsDeployed}
+                  synergiesActivated={matchRewardsState.synergiesActivated}
+                  roundsSurvived={turn}
+                  damageDealt={matchRewardsState.damageDealt}
+                />
+              )}
             </div>
-            {matchRewardsState && (
-              <PostMatchBreakdown
-                xpEarned={matchRewardsState.xp}
-                shardsEarned={matchRewardsState.shards}
-                unitsDeployed={matchRewardsState.unitsDeployed}
-                synergiesActivated={matchRewardsState.synergiesActivated}
-                roundsSurvived={turn}
-                damageDealt={matchRewardsState.damageDealt}
-              />
-            )}
-            <div className="grid grid-cols-2 gap-3 pt-1">
+            <div className="shrink-0 pt-2.5 border-t border-white/10 grid grid-cols-2 gap-2.5">
               <button
                 onClick={() => startNewRun(mode, pack, difficulty)}
-                className="py-3 px-4 rounded-xl retro-cta font-semibold text-sm cursor-pointer"
+                className="py-2.5 px-4 rounded-xl retro-cta font-semibold text-sm cursor-pointer"
               >
                 Play Again
               </button>
               <button
                 onClick={onBackToLobby}
-                className="py-3 px-4 rounded-xl bg-[#1D2542] hover:bg-[#263156] border border-white/15 text-[#F4F2ED] font-semibold text-sm transition-colors cursor-pointer"
+                className="py-2.5 px-4 rounded-xl bg-[#1D2542] hover:bg-[#263156] border border-white/15 text-[#F4F2ED] font-semibold text-sm transition-colors cursor-pointer"
               >
                 Arena Lobby
               </button>

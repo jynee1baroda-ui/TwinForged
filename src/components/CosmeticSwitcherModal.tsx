@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, Lock, Palette, Sparkles, X } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import { ASSETS } from '../lib/assets';
@@ -19,14 +20,24 @@ interface CosmeticSwitcherModalProps {
 }
 
 /**
- * Compact mid-match Cosmetic Armory modal allowing players inside any arena
- * to swap equipped Board Themes, Pedestal Seals, and Victory Stamps (or unlock
- * new ones with Shards) without abandoning their active match.
+ * Compact mid-match Cosmetic Armory modal rendered via React Portal directly
+ * into document.body so it always floats cleanly above game boards, HUD bars,
+ * and sticky headers without being trapped in parent CSS stacking contexts.
  */
 export const CosmeticSwitcherModal: React.FC<CosmeticSwitcherModalProps> = ({ onClose }) => {
   const { progression, preferences, equipCosmetic, unlockCosmetic } = usePlayer();
   const [tab, setTab] = useState<CosmeticCategory>('boardTheme');
   const [msg, setMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const unlockedSet = useMemo(
     () => new Set<string>(normalizeUnlockedCosmetics(preferences.qol.unlockedCosmetics)),
@@ -41,19 +52,19 @@ export const CosmeticSwitcherModal: React.FC<CosmeticSwitcherModalProps> = ({ on
       ? PEDESTAL_SEALS
       : VICTORY_STAMPS;
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-50 overlay-scrim flex items-center justify-center p-4"
+      className="fixed inset-0 z-[9999] overlay-scrim flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Arena Cosmetics Switcher"
-        className="w-full max-w-xl modal-frame rounded-2xl p-5 space-y-4 anim-toast-in"
+        className="w-full max-w-xl max-h-[88vh] flex flex-col modal-frame rounded-2xl p-5 gap-3.5 anim-toast-in shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start justify-between gap-3 shrink-0">
           <div>
             <div className="text-[11px] font-mono text-[#F5C758] inline-flex items-center gap-1.5">
               <Palette size={12} />
@@ -81,7 +92,7 @@ export const CosmeticSwitcherModal: React.FC<CosmeticSwitcherModalProps> = ({ on
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#0B0E1A]/85 border border-white/10 text-xs font-semibold">
+        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#0B0E1A]/85 border border-white/10 text-xs font-semibold shrink-0">
           {(
             [
               { id: 'boardTheme', label: 'Board Themes' },
@@ -108,13 +119,13 @@ export const CosmeticSwitcherModal: React.FC<CosmeticSwitcherModalProps> = ({ on
         {msg && (
           <div
             role="status"
-            className="px-3 py-1.5 rounded-lg bg-[#36D399]/14 border border-[#36D399]/40 text-xs text-[#7CECC2]"
+            className="px-3 py-1.5 rounded-lg bg-[#36D399]/14 border border-[#36D399]/40 text-xs text-[#7CECC2] shrink-0"
           >
             {msg}
           </div>
         )}
 
-        <div className="space-y-2.5 max-h-[54vh] overflow-y-auto pr-1">
+        <div className="space-y-2.5 flex-1 min-h-0 overflow-y-auto pr-1">
           {list.map((item) => {
             const isUnlocked = unlockedSet.has(item.id);
             const isEquipped = equipped[item.category] === item.id;
@@ -172,7 +183,7 @@ export const CosmeticSwitcherModal: React.FC<CosmeticSwitcherModalProps> = ({ on
 
                   {item.category === 'victoryStamp' && (
                     <div className="shrink-0 flex items-center">
-                      <VictoryStampBanner stampId={item.id} size="sm" />
+                      <VictoryStampBanner stampId={item.id} size="sm" showParticles={false} />
                     </div>
                   )}
 
@@ -231,6 +242,11 @@ export const CosmeticSwitcherModal: React.FC<CosmeticSwitcherModalProps> = ({ on
       </div>
     </div>
   );
+
+  if (typeof document === 'undefined') {
+    return modalContent;
+  }
+  return createPortal(modalContent, document.body);
 };
 
 export const CosmeticPaletteButton: React.FC<{

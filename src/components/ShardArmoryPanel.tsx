@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Crown, Lock, Palette, Play, RotateCcw, Sparkles, Swords } from 'lucide-react';
+import { ArrowLeft, Check, Crown, Lock, Palette, Play, RotateCcw, Sparkles, Swords } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import { ASSETS } from '../lib/assets';
 import { sfx } from '../lib/audio';
@@ -140,45 +140,63 @@ export const ShardArmoryPanel: React.FC<ShardArmoryPanelProps> = ({ onReturnToLo
 
   return (
     <div className="space-y-4">
-      {onReturnToLobby && (
-        <button
-          type="button"
-          onClick={onReturnToLobby}
-          className="text-xs text-[#C5CEE3] hover:text-[#FFF4DC] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-        >
-          ← Back to Arena Lobby
-        </button>
-      )}
-
-      {/* Header + Live Interactive Battlefield Diorama */}
-      <div className="panel-surface rounded-2xl p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-1">
-            <div className="text-[11px] font-mono text-[#F5C758] inline-flex items-center gap-1.5">
-              <Palette size={13} />
-              Shard Cosmetic Armory · Applied Across All 4 Arenas
-            </div>
-            <h2 className="font-display text-2xl font-bold text-[#FFF4DC]">
-              Customize War Tables, Pedestal Seals &amp; Victory Stamps
+      <div className="panel-surface rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          {onReturnToLobby && (
+            <button
+              type="button"
+              onClick={onReturnToLobby}
+              className="p-2 rounded-lg bg-[#141A2E] border border-white/12 hover:border-[#F5B742]/60 text-[#F2EEE4] cursor-pointer transition-colors"
+              aria-label="Back to lobby"
+              title="Back to Arena Lobby"
+            >
+              <ArrowLeft size={16} />
+            </button>
+          )}
+          <img
+            src={ASSETS.crestTwinforge}
+            alt="Twinforge Armory emblem"
+            referrerPolicy="no-referrer"
+            className="w-9 h-9 rounded-lg object-cover border border-[#F5B742]/45 shrink-0"
+          />
+          <div>
+            <h2 className="font-display text-xl font-bold text-[#FFF4DC] leading-none">
+              Shard Cosmetic Armory
             </h2>
-            <p className="text-xs text-[#B8C4DE]">
-              Preview any board, seal, or stamp live on the war table below. Unlocking or equipping updates Crown Hex, 2v2 Co-op, Banner Clash, and Relic Blitz immediately.
-            </p>
+            <div className="text-[11px] text-[#9BA8C7] mt-0.5 inline-flex items-center gap-1.5">
+              <Palette size={12} className="text-[#F5C758]" />
+              Applied Across Crown Hex, 2v2 Co-op, Banner Clash &amp; Relic Blitz
+            </div>
           </div>
-          <div className="flex items-center gap-4 shrink-0 text-right">
-            <div>
-              <div className="text-[10px] text-[#9BA8C7] font-mono uppercase">Available Shards</div>
-              <div className="font-mono text-xl font-bold text-[#7CECC2] tabular-nums">
-                {progression.shards}
-              </div>
+        </div>
+
+        <div className="flex items-center gap-4 shrink-0 text-right">
+          <div>
+            <div className="text-[10px] text-[#9BA8C7] font-mono uppercase">Available Shards</div>
+            <div className="font-mono text-xl font-bold text-[#7CECC2] tabular-nums">
+              {progression.shards}
             </div>
-            <div className="h-8 w-px bg-white/12" aria-hidden="true" />
-            <div>
-              <div className="text-[10px] text-[#9BA8C7] font-mono uppercase">Unlocked</div>
-              <div className="font-mono text-xl font-bold text-[#F5C758] tabular-nums">
-                {unlockedCount}/{ALL_COSMETICS.length}
-              </div>
+          </div>
+          <div className="h-8 w-px bg-white/12" aria-hidden="true" />
+          <div>
+            <div className="text-[10px] text-[#9BA8C7] font-mono uppercase">Unlocked</div>
+            <div className="font-mono text-xl font-bold text-[#F5C758] tabular-nums">
+              {unlockedCount}/{ALL_COSMETICS.length}
             </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Live Interactive Battlefield Diorama */}
+      <div className="panel-surface rounded-2xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-display text-lg font-bold text-[#FFF4DC]">
+              Customize War Tables, Pedestal Seals &amp; Victory Stamps
+            </h3>
+            <p className="text-xs text-[#B8C4DE] mt-0.5">
+              Preview any board, seal, or stamp live on the war table below. Unlocking or equipping updates every arena immediately.
+            </p>
           </div>
         </div>
 

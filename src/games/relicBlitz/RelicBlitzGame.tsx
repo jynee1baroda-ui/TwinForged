@@ -1373,113 +1373,121 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
         </div>
       )}
 
-      {/* WAVE RESULT OVERLAY */}
+      {/* WAVE RESULT OVERLAY — Viewport-fit with pinned action footer */}
       {phase === 'WAVE_RESULT' && (
-        <div className="fixed inset-0 z-50 overlay-scrim flex items-center justify-center p-4 overflow-y-auto">
-          <div className="modal-frame rounded-2xl p-6 max-w-lg w-full space-y-4 text-center anim-toast-in">
-            {lastOutcome === 'win' && (
-              <VictoryStampBanner
-                stampId={equippedCosmetics?.victoryStamp}
-                size={!endless && wave >= TOTAL_WAVES ? 'md' : 'sm'}
-                animateKey={`rb_w_${wave}`}
-                labelOverride={!endless && wave >= TOTAL_WAVES ? 'CRUCIBLE CLEARED' : `WAVE ${wave} CLEARED`}
-              />
-            )}
-            <h2
-              className="font-display text-3xl font-bold"
-              style={{ color: lastOutcome === 'win' ? '#52E5B0' : '#FF8A8A' }}
-            >
-              {lastOutcome === 'win'
-                ? !endless && wave >= TOTAL_WAVES
-                  ? 'Crucible Cleared!'
-                  : `Wave ${wave} Cleared!`
-                : 'Wave Defeated'}
-            </h2>
-            <p className="text-xs text-[#C5CEE3]">
-              {lastOutcome === 'win'
-                ? !endless && wave >= TOTAL_WAVES
-                  ? 'Rewards saved! Finish here or push into Endless Boss Rush (guaranteed Vault Relic every 3rd wave).'
-                  : (wave + 1) % 3 === 0
-                  ? 'Next wave offers a guaranteed Mythic Vault Relic draft!'
-                  : 'Choose another Forge Draft offer and upgrade your weapons for the next guardian.'
-                : `You lost 1 life (${lives} remaining). Draft a stronger weapon and try Wave ${wave} again!`}
-            </p>
-            {combatSnap && combatSnap.winner !== null && (
-              <div className="text-left">
-                <BattleRecapCard
-                  snapshot={combatSnap}
-                  roundLabel={endless ? `Endless Wave ${wave}` : `Wave ${wave}`}
+        <div className="fixed inset-0 z-[90] overlay-scrim flex items-center justify-center p-3 sm:p-4">
+          <div className="modal-frame rounded-2xl p-5 max-w-lg w-full max-h-[90vh] flex flex-col gap-3 text-center anim-toast-in">
+            <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-3">
+              {lastOutcome === 'win' && (
+                <VictoryStampBanner
+                  stampId={equippedCosmetics?.victoryStamp}
+                  size={!endless && wave >= TOTAL_WAVES ? 'md' : 'sm'}
+                  animateKey={`rb_w_${wave}`}
+                  labelOverride={!endless && wave >= TOTAL_WAVES ? 'CRUCIBLE CLEARED' : `WAVE ${wave} CLEARED`}
                 />
-              </div>
-            )}
-            {!endless && wave >= TOTAL_WAVES && lastOutcome === 'win' ? (
-              <div className="flex flex-col sm:flex-row items-center gap-2.5">
-                <button
-                  onClick={enterEndlessMode}
-                  className="flex-1 w-full py-2.5 px-4 rounded-xl retro-cta text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <Flame size={15} />
-                  Continue Endless
-                </button>
-                <button
-                  onClick={() => setPhase('FINISH')}
-                  className="flex-1 w-full py-2.5 px-4 rounded-xl bg-[#141A2E] border border-white/15 hover:border-[#F5B742]/60 text-sm font-semibold text-[#F2EEE4] cursor-pointer"
-                >
-                  Claim &amp; Finish
-                </button>
-              </div>
-            ) : (
-              <button
-                onClick={advanceNextWave}
-                className="w-full py-2.5 px-4 rounded-xl retro-cta text-sm font-semibold cursor-pointer"
+              )}
+              <h2
+                className="font-display text-2xl sm:text-3xl font-bold"
+                style={{ color: lastOutcome === 'win' ? '#52E5B0' : '#FF8A8A' }}
               >
-                {lastOutcome === 'win' ? `Continue to Wave ${wave + 1}` : `Retry Wave ${wave}`}
-              </button>
-            )}
+                {lastOutcome === 'win'
+                  ? !endless && wave >= TOTAL_WAVES
+                    ? 'Crucible Cleared!'
+                    : `Wave ${wave} Cleared!`
+                  : 'Wave Defeated'}
+              </h2>
+              <p className="text-xs text-[#C5CEE3]">
+                {lastOutcome === 'win'
+                  ? !endless && wave >= TOTAL_WAVES
+                    ? 'Rewards saved! Finish here or push into Endless Boss Rush (guaranteed Vault Relic every 3rd wave).'
+                    : (wave + 1) % 3 === 0
+                    ? 'Next wave offers a guaranteed Mythic Vault Relic draft!'
+                    : 'Choose another Forge Draft offer and upgrade your weapons for the next guardian.'
+                  : `You lost 1 life (${lives} remaining). Draft a stronger weapon and try Wave ${wave} again!`}
+              </p>
+              {combatSnap && combatSnap.winner !== null && (
+                <div className="text-left">
+                  <BattleRecapCard
+                    snapshot={combatSnap}
+                    roundLabel={endless ? `Endless Wave ${wave}` : `Wave ${wave}`}
+                  />
+                </div>
+              )}
+            </div>
+            <div className="shrink-0 pt-2.5 border-t border-white/10">
+              {!endless && wave >= TOTAL_WAVES && lastOutcome === 'win' ? (
+                <div className="flex flex-col sm:flex-row items-center gap-2.5">
+                  <button
+                    onClick={enterEndlessMode}
+                    className="flex-1 w-full py-2.5 px-4 rounded-xl retro-cta text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Flame size={15} />
+                    Continue Endless
+                  </button>
+                  <button
+                    onClick={() => setPhase('FINISH')}
+                    className="flex-1 w-full py-2.5 px-4 rounded-xl bg-[#141A2E] border border-white/15 hover:border-[#F5B742]/60 text-sm font-semibold text-[#F2EEE4] cursor-pointer"
+                  >
+                    Claim &amp; Finish
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={advanceNextWave}
+                  className="w-full py-2.5 px-4 rounded-xl retro-cta text-sm font-semibold cursor-pointer"
+                >
+                  {lastOutcome === 'win' ? `Continue to Wave ${wave + 1}` : `Retry Wave ${wave}`}
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}
 
-      {/* FINISH OVERLAY */}
+      {/* FINISH OVERLAY — Viewport-fit with pinned action footer */}
       {phase === 'FINISH' && (
-        <div className="fixed inset-0 z-50 overlay-scrim flex items-center justify-center p-4 overflow-y-auto">
-          <div className="modal-frame rounded-2xl p-6 max-w-lg w-full space-y-4 text-center anim-toast-in">
-            {lastOutcome === 'win' ? (
-              <VictoryStampBanner
-                stampId={equippedCosmetics?.victoryStamp}
-                size="md"
-                animateKey={`rb_fin_${wave}`}
-                labelOverride="CRUCIBLE SOVEREIGN"
-              />
-            ) : (
-              <img
-                src={ASSETS.crestRelic}
-                alt="Relic Blitz finish crest"
-                referrerPolicy="no-referrer"
-                className="w-14 h-14 rounded-2xl mx-auto border border-[#F5B742]/60 object-cover"
-              />
-            )}
-            <h2 className="font-display text-3xl font-bold text-[#F2EEE4]">
-              {lastOutcome === 'win' ? 'Crucible Cleared!' : `Ended at Wave ${wave}`}
-            </h2>
-            <div className="text-xs text-[#9BA8C7]">
-              Forged {fusesDone} weapons during this run.
-            </div>
-            {matchStats ? (
-              <PostMatchBreakdown
-                xpEarned={matchStats.xp}
-                shardsEarned={matchStats.shards}
-                unitsDeployed={squad.length}
-                synergiesActivated={Object.values(traitsA).filter((c) => c >= 2).length}
-                roundsSurvived={wave}
-                damageDealt={matchStats.damageDealt}
-              />
-            ) : rewardBanner ? (
-              <div className="py-2 px-3 rounded-xl bg-[#16312E]/70 border border-[#36D399]/40 text-xs font-semibold text-[#9DF2D1]">
-                {rewardBanner}
+        <div className="fixed inset-0 z-[90] overlay-scrim flex items-center justify-center p-3 sm:p-4">
+          <div className="modal-frame rounded-2xl p-5 max-w-lg w-full max-h-[90vh] flex flex-col gap-3 text-center anim-toast-in">
+            <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-3">
+              {lastOutcome === 'win' ? (
+                <VictoryStampBanner
+                  stampId={equippedCosmetics?.victoryStamp}
+                  size="md"
+                  animateKey={`rb_fin_${wave}`}
+                  labelOverride="CRUCIBLE SOVEREIGN"
+                />
+              ) : (
+                <img
+                  src={ASSETS.crestRelic}
+                  alt="Relic Blitz finish crest"
+                  referrerPolicy="no-referrer"
+                  className="w-12 h-12 rounded-2xl mx-auto border border-[#F5B742]/60 object-cover"
+                />
+              )}
+              <div>
+                <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#F2EEE4]">
+                  {lastOutcome === 'win' ? 'Crucible Cleared!' : `Ended at Wave ${wave}`}
+                </h2>
+                <div className="text-xs text-[#9BA8C7] mt-1">
+                  Forged {fusesDone} weapons during this run.
+                </div>
               </div>
-            ) : null}
-            <div className="flex items-center gap-2.5">
+              {matchStats ? (
+                <PostMatchBreakdown
+                  xpEarned={matchStats.xp}
+                  shardsEarned={matchStats.shards}
+                  unitsDeployed={squad.length}
+                  synergiesActivated={Object.values(traitsA).filter((c) => c >= 2).length}
+                  roundsSurvived={wave}
+                  damageDealt={matchStats.damageDealt}
+                />
+              ) : rewardBanner ? (
+                <div className="py-2 px-3 rounded-xl bg-[#16312E]/70 border border-[#36D399]/40 text-xs font-semibold text-[#9DF2D1]">
+                  {rewardBanner}
+                </div>
+              ) : null}
+            </div>
+            <div className="shrink-0 pt-2.5 border-t border-white/10 flex items-center gap-2.5">
               <button
                 onClick={startNewRun}
                 className="flex-1 py-2.5 rounded-xl retro-cta text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
