@@ -2,8 +2,10 @@ import React, { useState } from 'react';
 import {
   ArrowLeft,
   ChevronRight,
+  Flame,
   Loader2,
   Lock,
+  Music,
   ShieldCheck,
   Users,
   Volume2,
@@ -19,10 +21,14 @@ import { OakenCornerRivets, OakenEmbers, OakenHearthGlow } from './OakenAtmosphe
 interface AuthGateScreenProps {
   authReady: boolean;
   muted: boolean;
+  hearthOn?: boolean;
+  musicOn?: boolean;
   inviteRoomCode?: string | null;
   pendingArenaLabel?: string | null;
   signedInName?: string | null;
   onToggleMute: () => void;
+  onToggleHearth?: () => void;
+  onToggleMusic?: () => void;
   onSignIn: () => Promise<void>;
   onSignOut?: () => Promise<void>;
   onContinueGame?: () => void;
@@ -32,10 +38,14 @@ interface AuthGateScreenProps {
 export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
   authReady,
   muted,
+  hearthOn = true,
+  musicOn = true,
   inviteRoomCode = null,
   pendingArenaLabel = null,
   signedInName = null,
   onToggleMute,
+  onToggleHearth,
+  onToggleMusic,
   onSignIn,
   onSignOut,
   onContinueGame,
@@ -79,6 +89,9 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
           src={ASSETS.startHearthBg}
           alt=""
           referrerPolicy="no-referrer"
+          onError={(e) => {
+            e.currentTarget.style.opacity = '0';
+          }}
           className="w-full h-full object-cover opacity-[0.68] scale-[1.03]"
         />
         <div className="absolute inset-0 bg-gradient-to-b from-[#0E0906]/76 via-[#140D09]/66 to-[#0A0705]/94" />
@@ -111,15 +124,50 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onToggleMute}
-          aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-          title={muted ? 'Unmute audio' : 'Mute audio'}
-          className="p-2.5 rounded-xl bg-[#1B120C]/88 border border-[#E7B04B]/30 hover:border-[#F5C758]/68 text-[#F5F1E8] cursor-pointer transition-colors"
-        >
-          {muted ? <VolumeX size={16} className="text-[#B8A78D]" /> : <Volume2 size={16} className="text-[#F5C758]" />}
-        </button>
+        <div className="flex items-center gap-2">
+          {onToggleMusic && (
+            <button
+              type="button"
+              onClick={onToggleMusic}
+              aria-label={musicOn ? 'Disable Tavern Soundtrack' : 'Enable Tavern Soundtrack'}
+              title={musicOn ? 'Disable Tavern Soundtrack' : 'Enable Tavern Soundtrack'}
+              aria-pressed={musicOn}
+              className={`p-2.5 rounded-xl border transition-all cursor-pointer backdrop-blur-sm ${
+                musicOn
+                  ? 'bg-[#3D2816]/90 border-[#F5C758]/70 text-[#FFE299] shadow-[0_0_16px_rgba(245,183,66,0.28)]'
+                  : 'bg-[#1B120C]/82 border-[#E7B04B]/26 hover:border-[#F5C758]/60 text-[#C4B49A]'
+              }`}
+            >
+              <Music size={15} />
+            </button>
+          )}
+          {onToggleHearth && (
+            <button
+              type="button"
+              onClick={onToggleHearth}
+              aria-label={hearthOn ? 'Disable Hearth Ambience' : 'Enable Oaken Hearth Ambience'}
+              title={hearthOn ? 'Disable Hearth Ambience' : 'Enable Oaken Hearth Ambience'}
+              aria-pressed={hearthOn}
+              className={`p-2.5 rounded-xl border transition-all cursor-pointer backdrop-blur-sm ${
+                hearthOn
+                  ? 'bg-[#3D2816]/90 border-[#F5C758]/70 text-[#FFE299] shadow-[0_0_16px_rgba(245,183,66,0.28)]'
+                  : 'bg-[#1B120C]/82 border-[#E7B04B]/26 hover:border-[#F5C758]/60 text-[#C4B49A]'
+              }`}
+            >
+              <Flame size={15} />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onToggleMute}
+            aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+            title={muted ? 'Unmute audio' : 'Mute audio'}
+            aria-pressed={muted}
+            className="p-2.5 rounded-xl bg-[#1B120C]/88 border border-[#E7B04B]/30 hover:border-[#F5C758]/68 text-[#F5F1E8] cursor-pointer transition-colors"
+          >
+            {muted ? <VolumeX size={16} className="text-[#B8A78D]" /> : <Volume2 size={16} className="text-[#F5C758]" />}
+          </button>
+        </div>
       </div>
 
       <div className="relative z-10 w-full max-w-md oaken-frame-ornate rounded-2xl p-8 text-center space-y-6 anim-toast-in">
@@ -129,6 +177,9 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
             src={ASSETS.crestTwinforge}
             alt="Twinforge Arena crest"
             referrerPolicy="no-referrer"
+            onError={(e) => {
+              e.currentTarget.style.opacity = '0';
+            }}
             className="w-20 h-20 mx-auto rounded-2xl object-cover oaken-rune-ring"
           />
           <div className="text-[11px] font-mono uppercase tracking-[0.18em] text-[#F5C758]">

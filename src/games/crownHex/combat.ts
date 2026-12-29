@@ -29,9 +29,9 @@ function buildCombatUnit(
   boardCols: number,
   rng: () => number
 ): CombatUnit {
-  const def = CHAMP_BY_ID[unit.defId];
+  const def = CHAMP_BY_ID[unit.defId] ?? CHAMP_BY_ID['iron_guard'];
   const stats = computeAuthoritativeUnitStats(
-    unit.defId,
+    def.id,
     unit.star,
     unit.items,
     traitCounts,
@@ -378,11 +378,11 @@ function castAbility(
     id: nextId(),
     row: caster.row,
     col: caster.col,
-    text: def.abilityName,
+    text: def?.abilityName ?? 'Skill',
     kind: 'cast',
     ttl: 0.9,
   });
-  snap.log.push(`${caster.name} casts ${def.abilityName}!`);
+  snap.log.push(`${caster.name} casts ${def?.abilityName ?? 'Skill'}!`);
 
   const val = (t1: number, t2: number, t3: number) => {
     const base = s === 1 ? t1 : s === 2 ? t2 : s === 3 ? t3 : s === 4 ? t3 * 1.65 : t3 * 2.55;
@@ -409,7 +409,7 @@ function castAbility(
           kind: 'arrow',
           ttl: 0.25,
         });
-        dealDamage(caster, target, Math.round(caster.ad * 1.65 * power), 'physical', false, snap);
+        dealDamage(caster, target, Math.round(caster.ad * 1.3 * power), 'physical', false, snap);
       }
       break;
     }
@@ -511,7 +511,7 @@ function castAbility(
         kind: 'arrow',
         ttl: 0.25,
       });
-      dealDamage(caster, target, Math.round(caster.ad * 1.45), 'physical', true, snap);
+      dealDamage(caster, target, Math.round(caster.ad * 1.75 * power), 'physical', true, snap);
       break;
     }
     case 'viper_stalker': {

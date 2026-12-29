@@ -44,6 +44,7 @@ import {
   CombatUnitBreakdownData,
 } from '../../components/CombatBreakdownPanel';
 import { CoopModal } from '../../components/CoopModal';
+import { FirstMatchCoach } from '../../components/FirstMatchCoach';
 import { FormationLabModal, SavedFormationEntry } from '../../components/FormationLabModal';
 import { QuickPlayGuide } from '../../components/QuickPlayGuide';
 import { SaveLoadModal } from '../../components/SaveLoadModal';
@@ -154,6 +155,7 @@ interface CrownHexGameProps {
   autoStartMode?: 'solo' | 'versus' | 'siege' | 'ladder' | null;
   autoCoopAlly?: boolean;
   dailyChallenge?: DailyChallengeInfo | null;
+  onlineDuelChallenge?: { roomCode: string; opponentName: string } | null;
   initialSave?: CrownHexSaveData | null;
   onLoadAnySave?: (entry: SaveSlotEntry) => void;
   onResumeCoopRoom?: (room: CloudCoopRoomSummary) => void;
@@ -411,6 +413,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
   autoStartMode,
   autoCoopAlly = false,
   dailyChallenge = null,
+  onlineDuelChallenge = null,
   initialSave,
   onLoadAnySave,
   onResumeCoopRoom,
@@ -446,6 +449,20 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
 
   const [round, setRound] = useState<number>(1);
   const [endlessMode, setEndlessMode] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (phase === 'COMBAT') {
+      sfx.setMusicScene(mode === 'siege' || round >= 8 ? 'boss' : 'combat');
+    } else if (phase === 'PREP' || phase === 'AUGMENT' || phase === 'ROUND_SUMMARY' || phase === 'HANDOFF_P2') {
+      sfx.setMusicScene('prep');
+    } else {
+      sfx.setMusicScene('hearth');
+    }
+  }, [phase, mode, round]);
+
+  useEffect(() => () => {
+    sfx.setMusicScene('hearth');
+  }, []);
   const [activePlayerIdx, setActivePlayerIdx] = useState<0 | 1>(0);
   const [commanders, setCommanders] = useState<CommanderState[]>([]);
   const [currentOpponentId, setCurrentOpponentId] = useState<string>('pve');
@@ -453,6 +470,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
   const [enemyPreview, setEnemyPreview] = useState<OwnedUnit[]>([]);
 
   const [selectedUnitUid, setSelectedUnitUid] = useState<string | null>(null);
+  const [confirmSellUnitUid, setConfirmSellUnitUid] = useState<string | null>(null);
   const [selectedItemIdx, setSelectedItemIdx] = useState<number | null>(null);
   const [inspectUnitDefId, setInspectUnitDefId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -508,6 +526,10 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
   const summaryTimerRef = useRef<number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const bannerTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setConfirmSellUnitUid(null);
+  }, [phase, selectedUnitUid]);
 
   useEffect(() => {
     return () => {
@@ -581,7 +603,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
         setEnemyPreview(generateArchetypeArmy(arch.id, scaleR, allyBoard));
         return;
       }
-      if (isPvERound(r)) {
+      if (isPvERound(r) && !(onlineDuelChallenge && curMode === 'solo' && r === 1)) {
         setCurrentOpponentId('pve');
         setActiveArchetypeId(null);
         setEnemyPreview(getPvEWave(r));
@@ -605,7 +627,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
           : generateAiArmy(effectiveRound, cmds.findIndex((c) => c.id === opp.id));
       setEnemyPreview(army);
     },
-    [difficulty]
+    [difficulty, onlineDuelChallenge]
   );
 
   const runIdRef = useRef<string>(generateRunId());
@@ -692,7 +714,9 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
         }
       } else {
         for (let i = 0; i < 7; i++) {
-          cmds.push(createCommander(`ai_${i}`, RIVAL_NAMES[i], false));
+          const rivalName =
+            i === 0 && onlineDuelChallenge ? onlineDuelChallenge.opponentName : RIVAL_NAMES[i];
+          cmds.push(createCommander(`ai_${i}`, rivalName, false));
         }
       }
 
@@ -718,7 +742,13 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
       totalMatchDmgRef.current = 0;
       prepareEnemyForRound(1, cmds, selectedMode, selectedDifficulty, [starter]);
       setPhase('PREP');
-      if (dailyChallenge) {
+      if (onlineDuelChallenge && selectedMode === 'solo') {
+        flashBanner(
+          `Online Duel · ${onlineDuelChallenge.roomCode}`,
+          `Matched Opponent: ${onlineDuelChallenge.opponentName}`,
+          'prep'
+        );
+      } else if (dailyChallenge) {
         flashBanner(
           `Daily Run · ${dailyChallenge.modifier.name}`,
           `${dailyChallenge.modifier.tagline} · +${dailyChallenge.modifier.bonusShards} Shard Bounty`,
@@ -730,7 +760,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
         showToast('Previous run safely archived in Saves');
       }
     },
-    [dailyChallenge, difficulty, flashBanner, prepareEnemyForRound, showToast]
+    [dailyChallenge, difficulty, flashBanner, onlineDuelChallenge, prepareEnemyForRound, showToast]
   );
 
   const buildSaveData = useCallback((): CrownHexSaveData | null => {
@@ -916,8 +946,9 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
       if (!def) return;
 
       if (activeCommander.gold < def.cost) {
+        const missing = def.cost - activeCommander.gold;
         sfx.error();
-        showToast(`Need ${def.cost}g to recruit ${def.name}.`);
+        showToast(`Need ${def.cost}g (+${missing}g more) to recruit ${def.name}.`);
         return;
       }
 
@@ -926,7 +957,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
       const emptyBenchIdx = activeCommander.bench.findIndex((x) => x === null);
       if (emptyBenchIdx === -1 && sameStar1.length < 2) {
         sfx.error();
-        showToast('Bench is full. Sell or deploy a unit first.');
+        showToast('Bench full (8/8) — deploy or sell a hero, or recruit a 3-of-a-kind copy to merge.');
         return;
       }
 
@@ -1001,8 +1032,9 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
     }
     const rerollCost = dailyChallenge?.modifier.rerollCost ?? 2;
     if (activeCommander.gold < rerollCost) {
+      const missing = rerollCost - activeCommander.gold;
       sfx.error();
-      showToast(`Need ${rerollCost}g to reroll the shop.`);
+      showToast(`Need ${rerollCost}g (+${missing}g more) to reroll the shop.`);
       return;
     }
     sfx.reroll();
@@ -1024,8 +1056,9 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
       return;
     }
     if (activeCommander.gold < 4) {
+      const missing = 4 - activeCommander.gold;
       sfx.error();
-      showToast('Need 4g to buy XP.');
+      showToast(`Need 4g (+${missing}g more) to buy +7 Commander XP.`);
       return;
     }
     sfx.buy();
@@ -1041,8 +1074,9 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
     if (phase !== 'PREP' || !activeCommander) return;
     const cost = getHpFortifyCost(activeCommander.hpUpgrades ?? 0);
     if (activeCommander.gold < cost) {
+      const missing = cost - activeCommander.gold;
       sfx.error();
-      showToast(`Need ${cost}g to Fortify Commander HP.`);
+      showToast(`Need ${cost}g (+${missing}g more) to Fortify Commander HP.`);
       return;
     }
     sfx.heal();
@@ -1072,8 +1106,9 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
       const dup = findAscendDuplicate(activeCommander.units, unit);
       const cost = getUnitAscendCost(def?.cost ?? 1, unit.star, Boolean(dup));
       if (activeCommander.gold < cost) {
+        const missing = cost - activeCommander.gold;
         sfx.error();
-        showToast(`Need ${cost}g to ascend ${def?.name ?? 'hero'} to ★${unit.star + 1}.`);
+        showToast(`Need ${cost}g (+${missing}g more) to ascend ${def?.name ?? 'hero'} to ★${unit.star + 1}.`);
         return;
       }
       pushUndo(activeCommander);
@@ -1350,7 +1385,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
   }, [phase, activeCommander, updateActiveCommander]);
 
   const sellUnit = useCallback(
-    (uid: string) => {
+    (uid: string, confirmed = false) => {
       if (phase !== 'PREP' || !activeCommander) return;
       if (lockedUnitUids.has(uid)) {
         sfx.error();
@@ -1359,6 +1394,12 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
       }
       const unit = activeCommander.units.find((u) => u.uid === uid);
       if (!unit) return;
+      if ((unit.star >= 2 || unit.items.length > 0) && !confirmed) {
+        sfx.click();
+        setSelectedUnitUid(uid);
+        setConfirmSellUnitUid(uid);
+        return;
+      }
       pushUndo(activeCommander);
       const val = getSellValue(unit.defId, unit.star);
       sfx.sell();
@@ -1370,8 +1411,13 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
         items: [...c.items, ...unit.items],
         itemStars: [...getStashItemStars(c), ...getUnitItemStars(unit)],
       }));
+      setConfirmSellUnitUid(null);
       setSelectedUnitUid(null);
-      showToast(`Sold ${CHAMP_BY_ID[unit.defId]?.name ?? 'unit'} for ${val}g.`);
+      showToast(
+        `Sold ${CHAMP_BY_ID[unit.defId]?.name ?? 'unit'} for ${val}g${
+          unit.items.length > 0 ? ' (items returned to Stash).' : '.'
+        }`
+      );
     },
     [phase, activeCommander, lockedUnitUids, pushUndo, updateActiveCommander, showToast]
   );
@@ -1821,9 +1867,15 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
     resolvedRef.current = false;
 
     const snap = initCombat(teamA, teamB, augA, augB, mode === 'versus');
+    if (round === 1 && !preferences.dismissedHints.includes('ch_first_match_coach')) {
+      updatePreferences({
+        dismissedHints: [...preferences.dismissedHints, 'ch_first_match_coach'].slice(-30),
+      });
+    }
     setCombatSnap(snap);
     setCombatPaused(false);
     setSelectedUnitUid(null);
+    setConfirmSellUnitUid(null);
     setSelectedItemIdx(null);
     setPlacementUndoStack([]);
     setRightTab('damage');
@@ -1836,7 +1888,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
       'combat'
     );
     sfx.cast();
-  }, [commanders, mode, enemyPreview, coopAlly, round, activeArchetypeId, flashBanner]);
+  }, [commanders, mode, enemyPreview, coopAlly, round, activeArchetypeId, flashBanner, preferences.dismissedHints, updatePreferences]);
 
   const handleReadyClicked = useCallback(() => {
     if (mode === 'versus' && activePlayerIdx === 0) {
@@ -1870,6 +1922,10 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
       const kb = preferences.motor.keybinds;
       const raw = e.key === ' ' ? ' ' : e.key.toLowerCase();
+      if (raw === 'escape' && showNewGameConfirm) {
+        setShowNewGameConfirm(false);
+        return;
+      }
       if (phase === 'COMBAT' && raw === kb.pause) {
         e.preventDefault();
         setCombatPaused((p) => !p);
@@ -1890,7 +1946,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [phase, preferences.motor.keybinds, rerollShop, buyXp, toggleLockShop, buyChampion, sellUnit, selectedUnitUid]);
+  }, [phase, preferences.motor.keybinds, rerollShop, buyXp, toggleLockShop, buyChampion, sellUnit, selectedUnitUid, showNewGameConfirm]);
 
   // Combat Simulation Loop
   useEffect(() => {
@@ -2691,6 +2747,9 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
               src={ASSETS.crestCrownHex}
               alt="Crown Hex emblem"
               referrerPolicy="no-referrer"
+              onError={(e) => {
+                e.currentTarget.style.opacity = '0';
+              }}
               className="w-9 h-9 rounded-lg object-cover border border-[#F5B742]/45 shrink-0"
             />
             <div>
@@ -2725,6 +2784,9 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
               src={ASSETS.crownHexCard}
               alt="Crown Hex miniature champions on dark stone hex board"
               referrerPolicy="no-referrer"
+              onError={(e) => {
+                e.currentTarget.style.opacity = '0';
+              }}
               className="w-full h-full object-cover"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[#0D1120] via-[#0D1120]/45 to-transparent" />
@@ -3171,6 +3233,9 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
             src={ASSETS.crestCrownHex}
             alt="Crown Hex emblem"
             referrerPolicy="no-referrer"
+            onError={(e) => {
+              e.currentTarget.style.opacity = '0';
+            }}
             className="w-8 h-8 rounded-lg object-cover border border-[#F5B742]/45 shrink-0"
           />
           <div className="flex items-center gap-1.5 whitespace-nowrap">
@@ -3188,6 +3253,11 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                 : 'Match Finished'}
             </span>
           </div>
+          {onlineDuelChallenge && (
+            <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#17283D] border border-[#5BA4F5]/45 text-[10px] font-mono font-semibold text-[#9ED0FF] shrink-0">
+              Duel · {onlineDuelChallenge.roomCode}
+            </span>
+          )}
           <span className="hidden sm:inline text-[#4B556B]">·</span>
           <div className="hidden sm:flex items-center gap-1.5 text-xs text-[#9BA3B5] truncate">
             <span>Next:</span>
@@ -3339,7 +3409,7 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
             >
               {isSimpleHud ? 'Simple HUD' : 'Full HUD'}
             </button>
-            <CosmeticPaletteButton compact />
+            <CosmeticPaletteButton />
             <button
               onClick={() => {
                 sfx.click();
@@ -3843,6 +3913,25 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
 
         {/* CENTER COLUMN: 6x6 Tactical Board + Bench */}
         <section className="lg:col-span-8 lg:h-full lg:min-h-0 min-w-0 flex flex-col gap-1.5 order-1 lg:order-2">
+          {phase === 'PREP' &&
+            round === 1 &&
+            mode !== 'versus' &&
+            !preferences.dismissedHints.includes('ch_first_match_coach') && (
+              <FirstMatchCoach
+                totalOwnedUnits={activeCommander.units.length}
+                deployedCount={boardUnits.length}
+                stashItemCount={activeCommander.items.length}
+                equippedItemCount={activeCommander.units.reduce((sum, u) => sum + u.items.length, 0)}
+                onDismiss={() =>
+                  updatePreferences({
+                    dismissedHints: Array.from(
+                      new Set([...preferences.dismissedHints, 'ch_first_match_coach'])
+                    ).slice(-30),
+                  })
+                }
+                onOpenGuide={() => setShowQuickGuide(true)}
+              />
+            )}
           {preferences.showBoardGuides && (() => {
             const hasBenchUnits = activeCommander.units.some((u) => !u.boardPos);
             const hasOpenSlot = boardUnits.length < maxTeamSize;
@@ -4563,14 +4652,40 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                         {isSelLocked ? 'Locked' : 'Lock'}
                       </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => sellUnit(selectedUnit.uid)}
-                      className="text-[10px] text-[#E07A7A] hover:text-[#F5A0A0] font-medium inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Trash2 size={11} />
-                      Sell (+{getSellValue(selectedUnit.defId, selectedUnit.star)}g)
-                    </button>
+                    {confirmSellUnitUid === selectedUnit.uid ? (
+                      <div className="inline-flex items-center gap-1.5 bg-[#2D181C] border border-[#F2645D]/55 rounded-md px-2 py-0.5 text-[10px]">
+                        <span className="text-[#FFD1CE] font-semibold">
+                          Sell ★{selectedUnit.star} (+{getSellValue(selectedUnit.defId, selectedUnit.star)}g)
+                          {selectedUnit.items.length > 0 ? ' · Items → Stash' : ''}?
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => sellUnit(selectedUnit.uid, true)}
+                          className="px-1.5 py-0.5 rounded bg-[#D95353] hover:bg-[#E76666] text-white font-bold cursor-pointer"
+                        >
+                          Sell
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sfx.click();
+                            setConfirmSellUnitUid(null);
+                          }}
+                          className="px-1.5 py-0.5 rounded bg-[#1A2234] hover:bg-[#242F46] text-[#D2D8E4] cursor-pointer"
+                        >
+                          Keep
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => sellUnit(selectedUnit.uid)}
+                        className="text-[10px] text-[#E07A7A] hover:text-[#F5A0A0] font-medium inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Trash2 size={11} />
+                        Sell (+{getSellValue(selectedUnit.defId, selectedUnit.star)}g)
+                      </button>
+                    )}
                   </div>
                 );
               })()}
@@ -5294,16 +5409,37 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
             <button
               onClick={buyXp}
               disabled={phase !== 'PREP'}
-              className="py-1 px-1 rounded-lg bg-[#1E2532] hover:bg-[#273040] disabled:opacity-40 border border-[#343E4F] text-[10px] font-medium text-[#F5F1E8] transition-colors cursor-pointer"
-              title="Buy +7 Commander XP (+1 board cap up to 18, Shortcut: F)"
+              className={`py-1 px-1 rounded-lg bg-[#1E2532] hover:bg-[#273040] disabled:opacity-40 border border-[#343E4F] text-[10px] font-medium text-[#F5F1E8] transition-colors cursor-pointer ${
+                activeCommander.gold < 4 && activeCommander.level < MAX_COMMANDER_LEVEL ? 'opacity-65' : ''
+              }`}
+              title={
+                activeCommander.level >= MAX_COMMANDER_LEVEL
+                  ? `Already at maximum Level ${MAX_COMMANDER_LEVEL}`
+                  : activeCommander.gold < 4
+                  ? `Need 4g (+${4 - activeCommander.gold}g more) for +7 XP`
+                  : 'Buy +7 Commander XP (+1 board cap up to 18, Shortcut: F)'
+              }
             >
               +7 XP (4g)
             </button>
             <button
               onClick={rerollShop}
               disabled={phase !== 'PREP'}
-              className="py-1 px-1 rounded-lg bg-[#E7B04B]/15 hover:bg-[#E7B04B]/25 disabled:opacity-40 border border-[#E7B04B]/45 text-[10px] font-semibold text-[#F6CA70] transition-colors inline-flex items-center justify-center gap-1 cursor-pointer"
-              title="Refresh Shop Heroes (Shortcut: D · Keys 1-5 buy slots)"
+              className={`py-1 px-1 rounded-lg bg-[#E7B04B]/15 hover:bg-[#E7B04B]/25 disabled:opacity-40 border border-[#E7B04B]/45 text-[10px] font-semibold text-[#F6CA70] transition-colors inline-flex items-center justify-center gap-1 cursor-pointer ${
+                activeCommander.freeRerolls === 0 &&
+                activeCommander.gold < (dailyChallenge?.modifier.rerollCost ?? 2)
+                  ? 'opacity-65'
+                  : ''
+              }`}
+              title={
+                activeCommander.freeRerolls > 0
+                  ? 'Free Shop Reroll (Shortcut: D)'
+                  : activeCommander.gold < (dailyChallenge?.modifier.rerollCost ?? 2)
+                  ? `Need ${dailyChallenge?.modifier.rerollCost ?? 2}g (+${
+                      (dailyChallenge?.modifier.rerollCost ?? 2) - activeCommander.gold
+                    }g more) to reroll`
+                  : 'Refresh Shop Heroes (Shortcut: D · Keys 1-5 buy slots)'
+              }
             >
               <RefreshCw size={10} />
               {activeCommander.freeRerolls > 0
@@ -5328,27 +5464,56 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
             <button
               onClick={fortifyCommanderHp}
               disabled={phase !== 'PREP'}
-              className="py-1 px-1 rounded-lg bg-[#1A332B] hover:bg-[#224439] disabled:opacity-40 border border-[#36D399]/45 text-[9.5px] font-semibold text-[#7CECC2] transition-colors inline-flex items-center justify-center gap-0.5 cursor-pointer whitespace-nowrap"
-              title="Upgrade Commander Max HP by +15 and heal +15 HP immediately"
+              className={`py-1 px-1 rounded-lg bg-[#1A332B] hover:bg-[#224439] disabled:opacity-40 border border-[#36D399]/45 text-[9.5px] font-semibold text-[#7CECC2] transition-colors inline-flex items-center justify-center gap-0.5 cursor-pointer whitespace-nowrap ${
+                activeCommander.gold < fortifyCost ? 'opacity-65' : ''
+              }`}
+              title={
+                activeCommander.gold < fortifyCost
+                  ? `Need ${fortifyCost}g (+${fortifyCost - activeCommander.gold}g more) to Fortify +15 Max HP & heal +15 HP`
+                  : 'Upgrade Commander Max HP by +15 and heal +15 HP immediately'
+              }
             >
               <Heart size={9} />
               +15 HP ({fortifyCost}g)
             </button>
             <button
               type="button"
-              onClick={() => bestAscend && ascendUnit(bestAscend.unit.uid)}
-              disabled={phase !== 'PREP' || !bestAscend}
-              className={`py-1 px-1 rounded-lg border text-[9.5px] font-semibold transition-colors inline-flex items-center justify-center gap-0.5 whitespace-nowrap ${
+              onClick={() => {
+                if (bestAscend) {
+                  ascendUnit(bestAscend.unit.uid);
+                  return;
+                }
+                const upgradeable = activeCommander.units
+                  .filter((u) => u.star < MAX_UNIT_STAR)
+                  .map((u) => {
+                    const def = CHAMP_BY_ID[u.defId];
+                    const dup = findAscendDuplicate(activeCommander.units, u);
+                    const cost = getUnitAscendCost(def?.cost ?? 1, u.star, Boolean(dup));
+                    return { name: def?.name ?? 'Hero', nextStar: u.star + 1, cost };
+                  })
+                  .sort((a, b) => a.cost - b.cost)[0];
+                sfx.error();
+                if (upgradeable) {
+                  const missing = Math.max(1, upgradeable.cost - activeCommander.gold);
+                  showToast(
+                    `Need ${upgradeable.cost}g (+${missing}g more) to ascend ${upgradeable.name} to ★${upgradeable.nextStar}.`
+                  );
+                } else {
+                  showToast('No hero eligible to ascend yet — recruit a hero under ★5 first.');
+                }
+              }}
+              disabled={phase !== 'PREP'}
+              className={`py-1 px-1 rounded-lg border text-[9.5px] font-semibold transition-colors inline-flex items-center justify-center gap-0.5 whitespace-nowrap cursor-pointer disabled:opacity-40 ${
                 bestAscend
-                  ? 'bg-[#E7B04B]/22 hover:bg-[#E7B04B]/35 border-[#E7B04B]/70 text-[#FFE8A3] cursor-pointer'
-                  : 'bg-[#1C222D] border-white/10 text-[#7D869B] opacity-50 cursor-not-allowed'
+                  ? 'bg-[#E7B04B]/22 hover:bg-[#E7B04B]/35 border-[#E7B04B]/70 text-[#FFE8A3]'
+                  : 'bg-[#1C222D] hover:bg-[#232A38] border-white/10 text-[#96A0B5] opacity-70'
               }`}
               title={
                 bestAscend
                   ? `Quick Ascend ${bestAscend.def?.name ?? 'Hero'} to ★${bestAscend.unit.star + 1} for ${bestAscend.cost}g${
                       bestAscend.dup ? ' (50% duplicate discount!)' : ''
                     }`
-                  : 'No affordable board hero ascension yet'
+                  : 'Click to check gold needed for your next ★Star Ascension'
               }
             >
               <Sparkles size={9} />
@@ -5754,8 +5919,8 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
                   labelOverride={gameOverInfo.title}
                 />
               ) : (
-                <div className="w-12 h-12 mx-auto rounded-2xl bg-[#E5A93B]/15 border border-[#E5A93B]/40 flex items-center justify-center shadow-[0_0_28px_rgba(229,169,59,0.24)]">
-                  <Trophy size={24} className="text-[#9BA3B5]" />
+                <div className="w-12 h-12 mx-auto rounded-2xl bg-[#F2645D]/15 border border-[#F2645D]/45 flex items-center justify-center shadow-[0_0_28px_rgba(242,100,93,0.22)]">
+                  <Shield size={24} className="text-[#FFA8A4]" />
                 </div>
               )}
               <div>
@@ -5816,8 +5981,17 @@ export const CrownHexGame: React.FC<CrownHexGameProps> = ({
 
       {/* NEW GAME CONFIRM MODAL */}
       {showNewGameConfirm && (
-        <div className="fixed inset-0 z-50 overlay-scrim flex items-center justify-center p-4">
-          <div className="w-full max-w-md modal-frame rounded-2xl p-6 space-y-5 anim-toast-in">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Restart Crown Hex"
+          onClick={() => setShowNewGameConfirm(false)}
+          className="fixed inset-0 z-50 overlay-scrim flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md modal-frame rounded-2xl p-6 space-y-5 anim-toast-in"
+          >
             <div>
               <div className="text-xs text-[#F5B742] font-semibold uppercase tracking-wider mb-1">
                 Start New Game

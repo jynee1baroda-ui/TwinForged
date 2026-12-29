@@ -245,6 +245,9 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
           src={ASSETS.trophyHallBg}
           alt="Hand-carved Oaken trophy hall"
           referrerPolicy="no-referrer"
+          onError={(e) => {
+            e.currentTarget.style.opacity = '0';
+          }}
           className="absolute inset-0 w-full h-full object-cover object-center opacity-[0.68]"
         />
         <div className="absolute inset-0 bg-gradient-to-r from-[#120B07]/94 via-[#160E09]/76 to-[#120B07]/90" />
@@ -425,6 +428,9 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
                       src={bt.boardBgUrl ?? ASSETS.crownHexArenaBg}
                       alt={bt.name}
                       referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        e.currentTarget.style.opacity = '0';
+                      }}
                       className="w-7 h-5 rounded border border-white/20 object-cover shrink-0"
                     />
                     <strong style={{ color: bt.primaryColor }}>{bt.name}</strong>

@@ -95,9 +95,9 @@ export const CosmeticSwitcherModal: React.FC<CosmeticSwitcherModalProps> = ({ on
         <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#0B0E1A]/85 border border-white/10 text-xs font-semibold shrink-0">
           {(
             [
-              { id: 'boardTheme', label: 'Board Themes' },
-              { id: 'pedestalSeal', label: 'Pedestal Seals' },
-              { id: 'victoryStamp', label: 'Victory Stamps' },
+              { id: 'boardTheme', label: `Board Themes (${BOARD_THEMES.length})` },
+              { id: 'pedestalSeal', label: `Pedestal Seals (${PEDESTAL_SEALS.length})` },
+              { id: 'victoryStamp', label: `Victory Stamps (${VICTORY_STAMPS.length})` },
             ] as const
           ).map((t) => (
             <button
@@ -148,6 +148,9 @@ export const CosmeticSwitcherModal: React.FC<CosmeticSwitcherModalProps> = ({ on
                         src={item.boardBgUrl ?? ASSETS.crownHexArenaBg}
                         alt={`${item.name} preview`}
                         referrerPolicy="no-referrer"
+                        onError={(e) => {
+                          e.currentTarget.style.opacity = '0';
+                        }}
                         className="absolute inset-0 w-full h-full object-cover opacity-90"
                       />
                       <span className={`relative z-10 w-4 h-4 rounded border border-white/35 ${item.allyTileClass}`} />
@@ -155,29 +158,26 @@ export const CosmeticSwitcherModal: React.FC<CosmeticSwitcherModalProps> = ({ on
                   )}
 
                   {item.category === 'pedestalSeal' && (
-                    <div className="relative w-14 h-14 rounded-xl overflow-hidden border border-white/20 shrink-0 flex items-center justify-center group/seal bg-[#0D1119] shadow-inner">
-                      {item.sealArtUrl ? (
+                    <div className="relative w-15 h-15 rounded-xl overflow-hidden border border-white/20 shrink-0 flex items-center justify-center group/seal bg-[#0D1119] shadow-inner">
+                      {item.sealArtUrl && (
                         <>
                           <img
                             src={item.sealArtUrl}
                             alt={item.name}
-                            className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover/seal:scale-110"
+                            onError={(e) => {
+                              e.currentTarget.style.opacity = '0';
+                            }}
+                            className="absolute inset-0 w-full h-full object-cover opacity-55 transition-transform duration-500 group-hover/seal:scale-110"
                             referrerPolicy="no-referrer"
                           />
-                          <div className="absolute inset-0 bg-black/30 group-hover/seal:bg-black/10 transition-colors" />
-                          <div className="relative z-10 scale-90 drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]">
-                            <ChampionPedestal sealId={item.id} size="sm" showArtBackdrop={false}>
-                              <UnitEmblem id="iron_guard" accent={item.primaryColor} size={22} />
-                            </ChampionPedestal>
-                          </div>
+                          <div className="absolute inset-0 bg-black/45 group-hover/seal:bg-black/25 transition-colors" />
                         </>
-                      ) : (
-                        <div className="w-12 h-12 rounded-lg bg-[#0D1119] border border-white/10 flex items-center justify-center shrink-0">
-                          <ChampionPedestal sealId={item.id}>
-                            <UnitEmblem id="iron_guard" accent={item.primaryColor} size={24} />
-                          </ChampionPedestal>
-                        </div>
                       )}
+                      <div className="relative z-10 drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]">
+                        <ChampionPedestal sealId={item.id} size="md" showArtBackdrop showOrbiters>
+                          <UnitEmblem id="bastion_paladin" accent={item.primaryColor} size={24} />
+                        </ChampionPedestal>
+                      </div>
                     </div>
                   )}
 
@@ -189,6 +189,11 @@ export const CosmeticSwitcherModal: React.FC<CosmeticSwitcherModalProps> = ({ on
 
                   <div className="min-w-0">
                     <div className="text-xs font-bold text-[#FFF4DC] truncate">{item.name}</div>
+                    {item.effectTag && (
+                      <div className="text-[10px] font-mono truncate" style={{ color: item.primaryColor }}>
+                        {item.effectTag}
+                      </div>
+                    )}
                     <div className="text-[11px] text-[#A8B4CA] truncate">{item.description}</div>
                   </div>
                 </div>

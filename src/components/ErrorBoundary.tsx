@@ -12,8 +12,21 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
     return { hasError: true };
   }
 
-  componentDidCatch() {
-    // Safely contained so raw stack details are never exposed in the UI
+  componentDidCatch(error: Error) {
+    const msg = String(error?.message || '');
+    const isChunkLoadError =
+      /dynamically imported module|failed to fetch|loading chunk|importing a module script/i.test(msg);
+    if (isChunkLoadError) {
+      try {
+        const lastReload = Number(window.sessionStorage.getItem('tf_chunk_reload_at') || '0');
+        if (!lastReload || Date.now() - lastReload > 15000) {
+          window.sessionStorage.setItem('tf_chunk_reload_at', String(Date.now()));
+          window.location.reload();
+        }
+      } catch {
+        // Safely contained so raw stack details are never exposed in the UI
+      }
+    }
   }
 
   render() {

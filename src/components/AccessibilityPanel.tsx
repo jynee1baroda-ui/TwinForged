@@ -4,6 +4,7 @@ import {
   Brain,
   Eye,
   Keyboard,
+  Music,
   Palette,
   RotateCcw,
   Volume2,
@@ -15,6 +16,7 @@ import {
   CUSTOM_PALETTE_OPTIONS,
   FontScale,
   KeybindSettings,
+  MusicVibe,
   NotificationCategory,
   NotificationFrequency,
   RARITY_MARKERS,
@@ -472,9 +474,60 @@ export const AccessibilityPanel: React.FC = () => {
             </button>
           </div>
 
+          <div className="panel-surface rounded-xl p-3.5 space-y-2">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-[#F2EEE4] inline-flex items-center gap-1.5">
+                <Music size={13} className="text-[#F5B742]" />
+                Soundtrack Vibe
+              </span>
+              <span className="text-[11px] text-[#9BA8C7]">
+                Auto adapts across Tavern, Prep, Combat, and Boss arenas
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+              {(
+                [
+                  { id: 'auto', label: 'Auto (Dynamic)' },
+                  { id: 'hearth', label: 'Tavern Lute' },
+                  { id: 'prep', label: 'War-Table' },
+                  { id: 'combat', label: 'Battle Drums' },
+                  { id: 'boss', label: 'Forge Crucible' },
+                ] as { id: MusicVibe; label: string }[]
+              ).map((vibe) => {
+                const active = (preferences.audio.musicVibe ?? 'auto') === vibe.id;
+                return (
+                  <button
+                    key={vibe.id}
+                    type="button"
+                    onClick={() => {
+                      sfx.unlock();
+                      updatePreferences({
+                        audio: {
+                          ...preferences.audio,
+                          muted: false,
+                          musicVolume: preferences.audio.musicVolume > 0.05 ? preferences.audio.musicVolume : 0.34,
+                          musicVibe: vibe.id,
+                        },
+                      });
+                      sfx.click();
+                    }}
+                    className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                      active
+                        ? 'border-[#F5B742] bg-[#F5B742]/18 text-[#F5B742]'
+                        : 'border-white/10 bg-[#0B0E1A] text-[#9BA8C7] hover:text-[#F2EEE4]'
+                    }`}
+                  >
+                    {vibe.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="flex flex-wrap gap-2">
             <button
               onClick={() => {
+                sfx.unlock();
                 sfx.crit();
                 notify('levelUp', 'Test alert: Audio cue & visual caption triggered!');
               }}
@@ -484,20 +537,22 @@ export const AccessibilityPanel: React.FC = () => {
             </button>
             <button
               onClick={() => {
+                sfx.unlock();
                 updatePreferences({
                   audio: {
                     ...preferences.audio,
                     muted: false,
                     sfxVolume: 0.75,
-                    musicVolume: 0.25,
-                    ambientVolume: 0.3,
+                    musicVolume: 0.34,
+                    ambientVolume: 0.24,
+                    musicVibe: 'auto',
                   },
                 });
                 sfx.relic();
               }}
               className="px-3.5 py-2 rounded-lg panel-surface text-xs font-semibold text-[#7CECC2] hover:border-[#36D399]/50 cursor-pointer"
             >
-              Preset: Balanced Hearth &amp; Strings
+              Preset: Balanced Tavern Music &amp; Hearth
             </button>
             <button
               onClick={() => {

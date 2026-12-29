@@ -46,6 +46,7 @@ interface LiveRoomRecord {
   advanceTimer: NodeJS.Timeout | null;
   prepTimer: NodeJS.Timeout | null;
   healGiftUsedRound: Record<CoopSlot, number>;
+  goldGiftSentByRound: Record<CoopSlot, { round: number; amount: number }>;
 }
 
 const liveRooms = new Map<string, LiveRoomRecord>();
@@ -489,6 +490,9 @@ export function attachCoopWebSocketServer(httpServer: http.Server): WebSocketSer
         if (meta.msgCount === 81) {
           sendJson(ws, { type: 'room:error', message: 'Sending messages too quickly — please pause briefly.' });
         }
+        if (meta.msgCount > 250) {
+          ws.close(1008, 'Rate limit exceeded');
+        }
         return;
       }
 
@@ -575,6 +579,7 @@ export function attachCoopWebSocketServer(httpServer: http.Server): WebSocketSer
           advanceTimer: null,
           prepTimer: null,
           healGiftUsedRound: { host: 0, guest: 0 },
+          goldGiftSentByRound: { host: { round: 0, amount: 0 }, guest: { round: 0, amount: 0 } },
         };
         liveRooms.set(code, record);
         meta.roomCode = code;
@@ -693,10 +698,36 @@ export function attachCoopWebSocketServer(httpServer: http.Server): WebSocketSer
         const existing = liveRooms.get(code);
         if (existing) {
           if (slot === 'host') {
+            if (existing.state.host.sessionId !== sessionId && existing.state.host.connected) {
+              sendJson(ws, { type: 'room:error', message: `Host seat in ${code} is already active in another session.` });
+              return;
+            }
+            if (existing.state.host.sessionId !== sessionId && existing.state.phase !== 'lobby') {
+              sendJson(ws, { type: 'room:error', message: `Cannot restore ${code} without matching host session.` });
+              return;
+            }
             existing.state.host.sessionId = sessionId;
             existing.state.host.connected = true;
             existing.state.host.name = name;
           } else {
+            if (
+              existing.state.guest &&
+              !existing.state.guest.isAiPartner &&
+              existing.state.guest.sessionId !== sessionId &&
+              existing.state.guest.connected
+            ) {
+              sendJson(ws, { type: 'room:error', message: `Guest seat in ${code} is already active in another session.` });
+              return;
+            }
+            if (
+              existing.state.guest &&
+              !existing.state.guest.isAiPartner &&
+              existing.state.guest.sessionId !== sessionId &&
+              existing.state.phase !== 'lobby'
+            ) {
+              sendJson(ws, { type: 'room:error', message: `Cannot restore guest seat in ${code} without matching session.` });
+              return;
+            }
             if (!existing.state.guest) {
               existing.state.guest = createInitialPlayer('guest', sessionId, name, false);
             } else {
@@ -811,6 +842,7 @@ export function attachCoopWebSocketServer(httpServer: http.Server): WebSocketSer
                 if (state.phase === 'prep') startCombatPhase(record);
               }, (COOP_PREP_SECONDS + 1) * 1000),
           healGiftUsedRound: { host: 0, guest: 0 },
+          goldGiftSentByRound: { host: { round: 0, amount: 0 }, guest: { round: 0, amount: 0 } },
         };
         liveRooms.set(code, record);
         meta.roomCode = code;
@@ -925,11 +957,13 @@ export function attachCoopWebSocketServer(httpServer: http.Server): WebSocketSer
             }
           }
           record.healGiftUsedRound = { host: 0, guest: 0 };
+          record.goldGiftSentByRound = { host: { round: 0, amount: 0 }, guest: { round: 0, amount: 0 } };
           startPrepRound(record, 1);
           break;
         }
 
         case 'board:sync': {
+          if (st.phase !== 'prep' && st.phase !== 'lobby') return;
           actor.boardUnits = sanitizeUnits(msg.boardUnits);
           actor.gold = Math.max(0, Math.min(999, Math.floor(Number(msg.gold) || 0)));
           actor.level = Math.max(1, Math.min(18, Math.floor(Number(msg.level) || 1)));
@@ -959,7 +993,14 @@ export function attachCoopWebSocketServer(httpServer: http.Server): WebSocketSer
         }
 
         case 'team:gift_gold': {
+          if (st.phase !== 'prep') return;
           const amount = Math.max(1, Math.min(15, Math.floor(Number(msg.amount) || 5)));
+          const prevGift = record.goldGiftSentByRound[meta.slot];
+          const sentThisRound = prevGift.round === st.round ? prevGift.amount : 0;
+          if (sentThisRound + amount > 15) {
+            sendJson(ws, { type: 'room:error', message: 'You can send up to 15g per round.' });
+            return;
+          }
           const partnerSlot: CoopSlot = meta.slot === 'host' ? 'guest' : 'host';
           const partner = getPlayerBySlot(st, partnerSlot);
           if (!partner || partner.isAiPartner) {
@@ -971,6 +1012,7 @@ export function attachCoopWebSocketServer(httpServer: http.Server): WebSocketSer
             return;
           }
           actor.gold = Math.max(0, actor.gold - amount);
+          record.goldGiftSentByRound[meta.slot] = { round: st.round, amount: sentThisRound + amount };
           pushFeed(st, {
             slot: meta.slot,
             name: actor.name,
@@ -1027,8 +1069,16 @@ export function attachCoopWebSocketServer(httpServer: http.Server): WebSocketSer
 
         case 'combat:report': {
           if (st.phase !== 'combat' || msg.round !== st.round) return;
+          const elapsedCombatMs = st.combatStartedAt ? Date.now() - st.combatStartedAt : 0;
+          if (elapsedCombatMs < 750) return;
+          const maxAllies = Math.max(1, st.lockedAllies.length);
+          const maxEnemies = Math.max(1, st.aiWaveLeft.length + st.aiWaveRight.length);
           actor.combatReportedRound = st.round;
-          resolveCombatRound(record, msg);
+          resolveCombatRound(record, {
+            ...msg,
+            survivingAllies: Math.max(0, Math.min(maxAllies, Math.floor(Number(msg.survivingAllies) || 0))),
+            survivingEnemies: Math.max(0, Math.min(maxEnemies, Math.floor(Number(msg.survivingEnemies) || 0))),
+          });
           break;
         }
       }

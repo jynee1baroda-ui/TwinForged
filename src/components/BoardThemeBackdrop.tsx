@@ -45,6 +45,16 @@ export const BoardThemeBackdrop: React.FC<BoardThemeBackdropProps> = ({
       ? '#93E8FF'
       : ambient === 'gilded'
       ? '#FFE28A'
+      : ambient === 'abyssal'
+      ? '#2DD4BF'
+      : ambient === 'astral'
+      ? '#D8B4FE'
+      : ambient === 'bloodmoon'
+      ? '#F87171'
+      : ambient === 'sakura'
+      ? '#F9A8D4'
+      : ambient === 'storm'
+      ? '#7CE8FF'
       : '#F5C758';
 
   const washGradient =
@@ -56,6 +66,16 @@ export const BoardThemeBackdrop: React.FC<BoardThemeBackdropProps> = ({
       ? 'radial-gradient(ellipse 95% 80% at 50% 50%, rgba(22, 54, 92, 0.18) 0%, rgba(8, 18, 36, 0.56) 100%)'
       : ambient === 'gilded'
       ? 'radial-gradient(ellipse 95% 80% at 50% 50%, rgba(72, 48, 14, 0.14) 0%, rgba(24, 15, 6, 0.54) 100%)'
+      : ambient === 'abyssal'
+      ? 'radial-gradient(ellipse 95% 80% at 50% 50%, rgba(12, 62, 74, 0.16) 0%, rgba(6, 22, 32, 0.58) 100%)'
+      : ambient === 'astral'
+      ? 'radial-gradient(ellipse 95% 80% at 50% 50%, rgba(64, 24, 102, 0.18) 0%, rgba(16, 8, 32, 0.6) 100%)'
+      : ambient === 'bloodmoon'
+      ? 'radial-gradient(ellipse 95% 80% at 50% 50%, rgba(88, 16, 22, 0.2) 0%, rgba(24, 6, 8, 0.62) 100%)'
+      : ambient === 'sakura'
+      ? 'radial-gradient(ellipse 95% 80% at 50% 50%, rgba(18, 56, 42, 0.14) 0%, rgba(12, 24, 18, 0.52) 100%)'
+      : ambient === 'storm'
+      ? 'radial-gradient(ellipse 95% 80% at 50% 50%, rgba(24, 48, 98, 0.18) 0%, rgba(9, 14, 30, 0.6) 100%)'
       : undefined;
 
   const cornerStroke = theme.primaryColor;
@@ -66,6 +86,9 @@ export const BoardThemeBackdrop: React.FC<BoardThemeBackdropProps> = ({
         src={bgUrl}
         alt={isCustomTheme ? `${theme.name} tabletop board surface` : defaultAlt}
         referrerPolicy="no-referrer"
+        onError={(e) => {
+          e.currentTarget.style.opacity = '0';
+        }}
         className={`absolute inset-0 w-full h-full object-cover pointer-events-none transition-opacity duration-300 ${
           isCustomTheme ? 'opacity-90' : 'opacity-80'
         }`}
@@ -122,17 +145,21 @@ export const BoardThemeBackdrop: React.FC<BoardThemeBackdropProps> = ({
         {(compact ? PARTICLES.slice(0, 5) : PARTICLES).map((p, i) => (
           <span
             key={i}
-            className={`absolute rounded-full ${
-              ambient === 'frost'
-                ? 'anim-frost-drift'
-                : ambient === 'ember'
-                ? 'anim-ember-drift'
-                : 'anim-mote-float'
+            className={`absolute ${
+              ambient === 'sakura'
+                ? 'rounded-tl-full rounded-br-full anim-sakura-drift'
+                : ambient === 'frost'
+                ? 'rounded-full anim-frost-drift'
+                : ambient === 'ember' || ambient === 'bloodmoon'
+                ? 'rounded-full anim-ember-drift'
+                : ambient === 'storm'
+                ? 'rounded-full anim-storm-pulse'
+                : 'rounded-full anim-mote-float'
             }`}
             style={{
               left: p.left,
               top: p.top,
-              width: p.size,
+              width: ambient === 'sakura' ? p.size + 2 : p.size,
               height: p.size,
               backgroundColor: particleColor,
               boxShadow: `0 0 ${p.size * 2.5}px ${particleColor}`,

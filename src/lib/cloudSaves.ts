@@ -452,6 +452,30 @@ export async function loadCloudBackups(user: User): Promise<CloudBackupEntry[]> 
   }
 }
 
+export function clampMatchRecordForCloud(
+  record: MatchRecord,
+  xpEarned: number
+) {
+  const clampInt = (val: number | undefined, min: number, max: number, fallback = min) => {
+    const n = Number.isFinite(val) ? Math.round(val as number) : fallback;
+    return Math.max(min, Math.min(max, n));
+  };
+  const label = sanitizeDisplayName(record.winnerLabel, 'Match Result').slice(0, 40) || 'Match Result';
+  return {
+    game: record.game === 'banner-clash' ? ('banner-clash' as const) : ('crown-hex' as const),
+    mode: record.mode,
+    result: record.result,
+    placement: clampInt(record.placement, 1, 16, 1),
+    roundReached: clampInt(record.roundReached, 0, 200, 1),
+    trophies: clampInt(record.trophies, 0, 50, 0),
+    remainingHp: clampInt(record.remainingHp, 0, 500, 0),
+    damageDealtTotal: clampInt(record.damageDealtTotal, 0, 1000000, 0),
+    xpEarned: clampInt(xpEarned, 0, 100000, 0),
+    winnerLabel: label,
+    squadSummary: sanitizeForFirestore((record.squadSummary ?? []).slice(0, 8)),
+  };
+}
+
 export function queueCloudMatchRecord(
   user: User | null,
   record: MatchRecord,
@@ -460,21 +484,12 @@ export function queueCloudMatchRecord(
   if (!user) return;
   const matchId = `m_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
   const path = `users/${user.uid}/matches/${matchId}`;
+  const clamped = clampMatchRecordForCloud(record, xpEarned);
   enqueue(`match:${matchId}`, async () => {
     try {
       await setDoc(doc(db, 'users', user.uid, 'matches', matchId), {
         ownerId: user.uid,
-        game: record.game,
-        mode: record.mode,
-        result: record.result,
-        placement: record.placement ?? 1,
-        roundReached: record.roundReached,
-        trophies: record.trophies ?? 0,
-        remainingHp: record.remainingHp ?? 0,
-        damageDealtTotal: record.damageDealtTotal ?? 0,
-        xpEarned,
-        winnerLabel: sanitizeDisplayName(record.winnerLabel, 'Winner').slice(0, 40),
-        squadSummary: sanitizeForFirestore(record.squadSummary.slice(0, 8)),
+        ...clamped,
         createdAt: serverTimestamp(),
       });
     } catch (error) {

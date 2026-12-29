@@ -188,8 +188,17 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
   const visibleCoopRooms = showCoopRooms ? coopRooms : [];
 
   return (
-    <div className="fixed inset-0 z-50 overlay-scrim flex items-center justify-center p-4">
-      <div className="w-full max-w-2xl modal-frame rounded-2xl p-6 space-y-4 anim-toast-in max-h-[88vh] flex flex-col">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Save & Load"
+      onClick={onClose}
+      className="fixed inset-0 z-50 overlay-scrim flex items-center justify-center p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-2xl modal-frame rounded-2xl p-6 space-y-4 anim-toast-in max-h-[88vh] flex flex-col"
+      >
         {/* Header */}
         <div className="flex items-start justify-between gap-4 shrink-0">
           <div>

@@ -91,6 +91,7 @@ interface BannerClashGameProps {
   onBackToLobby: () => void;
   autoStartMode?: 'solo' | 'versus' | 'gauntlet' | null;
   autoCoopAlly?: boolean;
+  onlineDuelChallenge?: { roomCode: string; opponentName: string } | null;
   initialSave?: BannerClashSaveData | null;
   onLoadAnySave?: (entry: SaveSlotEntry) => void;
   onResumeCoopRoom?: (room: CloudCoopRoomSummary) => void;
@@ -145,6 +146,7 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
   onBackToLobby,
   autoStartMode,
   autoCoopAlly = false,
+  onlineDuelChallenge = null,
   initialSave,
   onLoadAnySave,
   onResumeCoopRoom,
@@ -176,9 +178,24 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
 
   const [turn, setTurn] = useState<number>(1);
   const [activeIdx, setActiveIdx] = useState<0 | 1>(0);
+
+  useEffect(() => {
+    if (phase === 'BATTLE') {
+      sfx.setMusicScene(mode === 'gauntlet' || turn >= 8 ? 'boss' : 'combat');
+    } else if (phase === 'SHOP' || phase === 'RESULT' || phase === 'HANDOFF_P2') {
+      sfx.setMusicScene('prep');
+    } else {
+      sfx.setMusicScene('hearth');
+    }
+  }, [phase, mode, turn]);
+
+  useEffect(() => () => {
+    sfx.setMusicScene('hearth');
+  }, []);
   const [players, setPlayers] = useState<BcPlayerState[]>([]);
   const [selectedShop, setSelectedShop] = useState<{ kind: 'unit' | 'food'; index: number } | null>(null);
   const [selectedTeamSlot, setSelectedTeamSlot] = useState<number | null>(null);
+  const [confirmSellSlot, setConfirmSellSlot] = useState<number | null>(null);
   const [selectedArmoryItemId, setSelectedArmoryItemId] = useState<ItemId | null>(null);
   const [selectedPantryFoodId, setSelectedPantryFoodId] = useState<BcFoodId | null>(null);
   const [heldRelicId, setHeldRelicId] = useState<ItemId | null>(null);
@@ -224,6 +241,10 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 2500);
   }, []);
+
+  useEffect(() => {
+    setConfirmSellSlot(null);
+  }, [selectedTeamSlot, phase, turn]);
 
   const activePlayer = players[activeIdx] ?? null;
 
@@ -279,11 +300,15 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
       setImportedOpponent(null);
       setShowNewGameConfirm(false);
       setPhase('SHOP');
-      if (archived) {
+      if (onlineDuelChallenge && selectedMode === 'solo') {
+        showToast(
+          `Online Duel vs ${onlineDuelChallenge.opponentName} (${onlineDuelChallenge.roomCode})`
+        );
+      } else if (archived) {
         showToast('Previous run safely archived in Saves');
       }
     },
-    [backupSaveSlot, difficulty, showToast]
+    [backupSaveSlot, difficulty, onlineDuelChallenge, showToast]
   );
 
   const buildSaveData = useCallback((): BannerClashSaveData | null => {
@@ -507,10 +532,10 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
   const cancelHeldRelic = useCallback(() => {
     if (!heldRelicId) return;
     const itemName = ITEMS[heldRelicId]?.name ?? 'Relic';
-    updateActive((p) => ({ ...p, gold: p.gold + 6 }));
+    updateActive((p) => ({ ...p, gold: p.gold + 4 }));
     setHeldRelicId(null);
     sfx.click();
-    showToast(`Returned ${itemName} (+6g refunded).`);
+    showToast(`Returned ${itemName} (+4g refunded · 2g restock fee).`);
   }, [heldRelicId, updateActive, showToast]);
 
   const handleTeamSlotClick = (slotIdx: number) => {
@@ -887,7 +912,7 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
     }
   };
 
-  const sellSelectedUnit = () => {
+  const sellSelectedUnit = (confirmed = false) => {
     if (!activePlayer || selectedTeamSlot === null) return;
     if (lockedSlots.includes(selectedTeamSlot)) {
       sfx.error();
@@ -896,6 +921,12 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
     }
     const unit = activePlayer.team[selectedTeamSlot];
     if (!unit) return;
+    const isValuable = unit.xp > 0 || unit.perk !== 'none' || unit.atk + unit.hp >= 10;
+    if (isValuable && !confirmed) {
+      sfx.click();
+      setConfirmSellSlot(selectedTeamSlot);
+      return;
+    }
     pushUndo(activePlayer);
     const lv = getBcLevel(unit.xp);
     const extraMouse = unit.defId === 'bc_mouse' ? lv : 0;
@@ -906,6 +937,7 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
       nextTeam[selectedTeamSlot] = null;
       return { ...p, gold: p.gold + gain, team: nextTeam };
     });
+    setConfirmSellSlot(null);
     setSelectedTeamSlot(null);
     showToast(`Sold ${BC_UNIT_BY_ID[unit.defId].name} for +${gain}g.`);
   };
@@ -939,7 +971,7 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
       });
       return {
         ...pl,
-        gold: heldRelicId && pl.id === activePlayer?.id ? pl.gold + 6 : pl.gold,
+        gold: heldRelicId && pl.id === activePlayer?.id ? pl.gold + 4 : pl.gold,
         team: nextTeam,
       };
     });
@@ -1030,10 +1062,14 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
             ? 'Player 1 wins the bridge clash!'
             : isCodeChallenge
             ? `Defeated your friend's Squad Code (${sim.survivingA} surviving)!`
+            : onlineDuelChallenge
+            ? `Victory over ${onlineDuelChallenge.opponentName}! Earned a trophy (${sim.survivingA} surviving).`
             : `Victory! Earned a trophy (${sim.survivingA} surviving).`
           : sim.winner === 'b'
           ? mode === 'versus'
             ? 'Player 2 wins the bridge clash!'
+            : onlineDuelChallenge
+            ? `Defeat! ${onlineDuelChallenge.opponentName}'s squad held with ${sim.survivingB} surviving.`
             : `Defeat! ${sim.survivingB} enemy unit(s) survived.`
           : 'Draw — both squads fell together.',
     });
@@ -1042,6 +1078,8 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
     const turnOppName =
       mode === 'versus'
         ? updatedPlayers[1].name
+        : onlineDuelChallenge
+        ? `${onlineDuelChallenge.opponentName} (Turn ${turn})`
         : mode === 'gauntlet'
         ? BC_GAUNTLET_TITLES[Math.min(7, turn)] ?? `Wave ${turn}`
         : `Turn ${turn} Squad`;
@@ -1077,6 +1115,10 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
+      if (e.key === 'Escape' && showNewGameConfirm) {
+        setShowNewGameConfirm(false);
+        return;
+      }
       if (showCoopModal || saveModalMode || showNewGameConfirm) return;
       const kb = preferences.motor.keybinds;
       const raw = e.key === ' ' ? ' ' : e.key.toLowerCase();
@@ -1320,6 +1362,9 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
               src={ASSETS.crestBannerClash}
               alt="Banner Clash emblem"
               referrerPolicy="no-referrer"
+              onError={(e) => {
+                e.currentTarget.style.opacity = '0';
+              }}
               className="w-9 h-9 rounded-lg object-cover border border-[#F5B742]/45 shrink-0"
             />
             <div>
@@ -1354,6 +1399,9 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
               src={ASSETS.bannerClashCard}
               alt="Banner Clash woodland squad companions"
               referrerPolicy="no-referrer"
+              onError={(e) => {
+                e.currentTarget.style.opacity = '0';
+              }}
               className="w-full h-full object-cover"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[#0D1120] via-[#0D1120]/45 to-transparent" />
@@ -1643,6 +1691,9 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
             src={ASSETS.crestBannerClash}
             alt="Banner Clash emblem"
             referrerPolicy="no-referrer"
+            onError={(e) => {
+              e.currentTarget.style.opacity = '0';
+            }}
             className="w-8 h-8 rounded-lg object-cover border border-[#F5B742]/45 shrink-0"
           />
           <span className="font-display font-semibold text-[#ECE8DF]">Turn {turn}</span>
@@ -1652,6 +1703,11 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
           </span>
           <span className="hidden sm:inline text-[#4B556B]">·</span>
           <span className="hidden sm:inline text-xs text-[#9BA3B5]">Tier {unlockedTier}</span>
+          {onlineDuelChallenge && (
+            <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#17283D] border border-[#5BA4F5]/45 text-[10px] font-mono font-semibold text-[#9ED0FF] shrink-0">
+              vs {onlineDuelChallenge.opponentName} · {onlineDuelChallenge.roomCode}
+            </span>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
@@ -1760,7 +1816,7 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
                 sfx.click();
                 setShowCoopModal(true);
               }}
-              className="px-2.5 py-1.5 rounded-lg bg-[#1D2542] hover:bg-[#263156] border border-white/12 text-xs font-medium text-[#F4F2ED] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-2.5 py-1.5 rounded-lg bg-[#1C222D] hover:bg-[#252D3B] border border-white/12 text-xs font-medium text-[#F5F1E8] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
               title="Co-op Hub & Squad Codes"
             >
               <Users size={13} className="text-[#36D399]" />
@@ -1771,10 +1827,10 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
                 sfx.click();
                 setSaveModalMode('save');
               }}
-              className="px-2.5 py-1.5 rounded-lg bg-[#1D2542] hover:bg-[#263156] border border-white/12 text-xs font-medium text-[#F4F2ED] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-2.5 py-1.5 rounded-lg bg-[#1C222D] hover:bg-[#252D3B] border border-white/12 text-xs font-medium text-[#F5F1E8] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
               title="Save Game"
             >
-              <Save size={13} className="text-[#F5B742]" />
+              <Save size={13} className="text-[#E7B04B]" />
               <span className="hidden sm:inline">Save</span>
             </button>
             <button
@@ -1782,7 +1838,7 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
                 sfx.click();
                 setSaveModalMode('load');
               }}
-              className="px-2.5 py-1.5 rounded-lg bg-[#1D2542] hover:bg-[#263156] border border-white/12 text-xs font-medium text-[#F4F2ED] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-2.5 py-1.5 rounded-lg bg-[#1C222D] hover:bg-[#252D3B] border border-white/12 text-xs font-medium text-[#F5F1E8] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
               title="Load Save"
             >
               <FolderOpen size={13} className="text-[#36D399]" />
@@ -1793,7 +1849,7 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
                 sfx.click();
                 setShowNewGameConfirm(true);
               }}
-              className="px-2.5 py-1.5 rounded-lg bg-[#1D2542] hover:bg-[#263156] border border-white/12 text-xs font-medium text-[#F4F2ED] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-2.5 py-1.5 rounded-lg bg-[#1C222D] hover:bg-[#252D3B] border border-white/12 text-xs font-medium text-[#F5F1E8] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
               title="New Game"
             >
               <RotateCcw size={13} className="text-[#C7D0E4]" />
@@ -1806,8 +1862,8 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
               }}
               className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                 preferences.showBoardGuides
-                  ? 'bg-[#F5B742]/18 border-[#F5B742]/55 text-[#FFCB63]'
-                  : 'bg-[#1D2542] hover:bg-[#263156] border-white/12 text-[#C7D0E4]'
+                  ? 'bg-[#E7B04B]/18 border-[#E7B04B]/55 text-[#FFCB63]'
+                  : 'bg-[#1C222D] hover:bg-[#252D3B] border-white/12 text-[#C7D0E4]'
               }`}
               title="Toggle Frontline & Backline Placement Guide"
             >
@@ -1890,7 +1946,7 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
                 onClick={cancelHeldRelic}
                 className="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[10px] font-mono text-[#FFE08A] cursor-pointer shrink-0"
               >
-                Cancel (+6g)
+                Cancel (+4g)
               </button>
             )}
           </div>
@@ -2238,13 +2294,39 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
                   {lockedSlots.includes(selectedTeamSlot) ? <Lock size={11} /> : <Unlock size={11} />}
                   {lockedSlots.includes(selectedTeamSlot) ? 'Locked' : 'Lock'}
                 </button>
-                <button
-                  onClick={sellSelectedUnit}
-                  className="px-3 py-1 rounded-lg bg-[#3A2025] border border-[#D95353]/60 text-[#F5A0A0] hover:bg-[#4D282F] font-medium inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <Trash2 size={12} />
-                  Sell (+{getBcLevel(selectedUnitOnTeam.xp) + (selectedUnitOnTeam.defId === 'bc_mouse' ? getBcLevel(selectedUnitOnTeam.xp) : 0)}g)
-                </button>
+                {confirmSellSlot === selectedTeamSlot ? (
+                  <div className="inline-flex items-center gap-1.5 bg-[#2D181C] border border-[#F2645D]/55 rounded-lg px-2.5 py-1">
+                    <span className="text-[#FFD1CE] font-semibold">
+                      Sell Lv.{getBcLevel(selectedUnitOnTeam.xp)} {BC_UNIT_BY_ID[selectedUnitOnTeam.defId].name} (+{getBcLevel(selectedUnitOnTeam.xp) + (selectedUnitOnTeam.defId === 'bc_mouse' ? getBcLevel(selectedUnitOnTeam.xp) : 0)}g)?
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => sellSelectedUnit(true)}
+                      className="px-2 py-0.5 rounded bg-[#D95353] hover:bg-[#E76666] text-white font-bold cursor-pointer"
+                    >
+                      Sell
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sfx.click();
+                        setConfirmSellSlot(null);
+                      }}
+                      className="px-2 py-0.5 rounded bg-[#1A2234] hover:bg-[#242F46] text-[#D2D8E4] cursor-pointer"
+                    >
+                      Keep
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => sellSelectedUnit()}
+                    className="px-3 py-1 rounded-lg bg-[#3A2025] border border-[#D95353]/60 text-[#F5A0A0] hover:bg-[#4D282F] font-medium inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Trash2 size={12} />
+                    Sell (+{getBcLevel(selectedUnitOnTeam.xp) + (selectedUnitOnTeam.defId === 'bc_mouse' ? getBcLevel(selectedUnitOnTeam.xp) : 0)}g)
+                  </button>
+                )}
               </div>
             </>
           ) : (
@@ -2337,9 +2419,16 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
               <button
                 type="button"
                 onClick={forgeRelicCrate}
-                disabled={activePlayer.gold < 6 || Boolean(heldRelicId)}
-                className="px-2.5 py-1 rounded-lg bg-[#7CE8FF]/15 hover:bg-[#7CE8FF]/25 disabled:opacity-45 border border-[#7CE8FF]/50 text-[#B5F2FF] text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
-                title="Spend 6g to forge a random Mythic Vault Relic & equip onto any companion"
+                className={`px-2.5 py-1 rounded-lg bg-[#7CE8FF]/15 hover:bg-[#7CE8FF]/25 border border-[#7CE8FF]/50 text-[#B5F2FF] text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                  activePlayer.gold < 6 || Boolean(heldRelicId) ? 'opacity-55' : ''
+                }`}
+                title={
+                  heldRelicId
+                    ? `Equip your held ${ITEMS[heldRelicId]?.name ?? 'Relic'} onto a companion first`
+                    : activePlayer.gold < 6
+                    ? `Need 6g (+${6 - activePlayer.gold}g more) to forge a Mythic Vault Relic`
+                    : 'Spend 6g to forge a random Mythic Vault Relic & equip onto any companion'
+                }
               >
                 <Sparkles size={11} />
                 Relic (6g)
@@ -2677,6 +2766,25 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
                   <span className="text-[#52E5B0] font-semibold">+{lastOutcome.healApplied} HP</span>
                 </div>
               )}
+
+              {battleFrames.length > 0 && (
+                <div className="rounded-xl bg-[#0D111C]/85 border border-white/10 p-3 space-y-1.5 text-left">
+                  <div className="text-[10px] font-mono uppercase tracking-wider text-[#F5C758]">
+                    Bridge Clash Recap
+                  </div>
+                  {battleFrames.slice(-3).map((bf, i) => (
+                    <div key={i} className="text-[11px] text-[#C5CEE3] leading-snug flex items-start gap-1.5">
+                      <span className="text-[#E7B04B] shrink-0">•</span>
+                      <span>{bf.message}</span>
+                    </div>
+                  ))}
+                  {lastOutcome.winner !== 'a' && (
+                    <div className="pt-1.5 mt-1 border-t border-white/8 text-[11px] text-[#9ED0FF] leading-snug">
+                      Tip: Anchor your highest-HP tank in the rightmost Lead Slot and equip Garlic or Melon shields to absorb the opening clash.
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="shrink-0 pt-2 border-t border-white/10 flex gap-2.5">
@@ -2715,8 +2823,8 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
                   labelOverride={gameOverInfo.title}
                 />
               ) : (
-                <div className="w-12 h-12 mx-auto rounded-2xl bg-[#E5A93B]/15 border border-[#E5A93B]/40 flex items-center justify-center shadow-[0_0_28px_rgba(229,169,59,0.24)]">
-                  <Trophy size={24} className="text-[#9BA3B5]" />
+                <div className="w-12 h-12 mx-auto rounded-2xl bg-[#F2645D]/15 border border-[#F2645D]/45 flex items-center justify-center shadow-[0_0_28px_rgba(242,100,93,0.22)]">
+                  <Shield size={24} className="text-[#FFA8A4]" />
                 </div>
               )}
               <div>
@@ -2765,8 +2873,17 @@ export const BannerClashGame: React.FC<BannerClashGameProps> = ({
 
       {/* NEW GAME CONFIRM MODAL */}
       {showNewGameConfirm && (
-        <div className="fixed inset-0 z-50 overlay-scrim flex items-center justify-center p-4">
-          <div className="w-full max-w-md modal-frame rounded-2xl p-6 space-y-5 anim-toast-in">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Restart Banner Clash"
+          onClick={() => setShowNewGameConfirm(false)}
+          className="fixed inset-0 z-50 overlay-scrim flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md modal-frame rounded-2xl p-6 space-y-5 anim-toast-in"
+          >
             <div>
               <div className="text-xs text-[#F5B742] font-semibold uppercase tracking-wider mb-1">
                 Start New Game

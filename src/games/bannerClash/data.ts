@@ -195,7 +195,7 @@ export const BC_UNITS: BcUnitDef[] = [
     atk: 4,
     hp: 6,
     trigger: 'Start of Battle',
-    abilityDesc: 'Shield the frontline ally with Iron Melon (or +3/+3 ×Level).',
+    abilityDesc: 'Ward frontline with Garlic Armor at Lv1, or Iron Melon at Lv2+ (else +3/+3 ×Level).',
     accent: '#F5C451',
   },
   {

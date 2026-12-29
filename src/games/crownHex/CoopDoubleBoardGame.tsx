@@ -365,6 +365,23 @@ export const CoopDoubleBoardGame: React.FC<CoopDoubleBoardGameProps> = ({ launch
     onGiftReceived: handleGiftReceived,
   });
 
+  const coopMusicPhase = roomState?.phase ?? 'lobby';
+  const coopMusicRound = roomState?.round ?? 1;
+
+  useEffect(() => {
+    if (coopMusicPhase === 'combat') {
+      sfx.setMusicScene(coopMusicRound >= 8 ? 'boss' : 'combat');
+    } else if (coopMusicPhase === 'prep' || coopMusicPhase === 'result') {
+      sfx.setMusicScene('prep');
+    } else {
+      sfx.setMusicScene('hearth');
+    }
+  }, [coopMusicPhase, coopMusicRound]);
+
+  useEffect(() => () => {
+    sfx.setMusicScene('hearth');
+  }, []);
+
   // Hydrate saved units, bench, items, gold, level, XP, and boons from Firestore when resuming/rejoining
   useEffect(() => {
     if (!roomState || !yourSlot || !user || cloudRestoredRef.current) return;
@@ -1717,6 +1734,9 @@ export const CoopDoubleBoardGame: React.FC<CoopDoubleBoardGameProps> = ({ launch
           src={roomState.round >= 8 ? ASSETS.bossArenaBg : ASSETS.coopArenaBg}
           alt=""
           referrerPolicy="no-referrer"
+          onError={(e) => {
+            e.currentTarget.style.opacity = '0';
+          }}
           className="w-full h-full object-cover opacity-[0.28]"
         />
         <div className="absolute inset-0 bg-gradient-to-b from-[#090C14]/80 via-[#0C101A]/75 to-[#07090F]/92" />
@@ -1738,6 +1758,9 @@ export const CoopDoubleBoardGame: React.FC<CoopDoubleBoardGameProps> = ({ launch
             src={ASSETS.crestCrownHex}
             alt="Crown Hex 2v2 Co-op emblem"
             referrerPolicy="no-referrer"
+            onError={(e) => {
+              e.currentTarget.style.opacity = '0';
+            }}
             className="w-7 h-7 rounded-lg object-cover border border-[#F5B742]/45 shrink-0"
           />
           <button

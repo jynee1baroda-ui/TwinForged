@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Bug,
   CheckCircle2,
   Cloud,
   CloudOff,
@@ -19,12 +20,14 @@ import { PrivacyPanel } from './PrivacyPanel';
 import { CloudBackupEntry } from '../lib/cloudSaves';
 import { SaveSlotEntry, writeSaveSlotSafe } from '../lib/storage';
 import { formatGoogleSignInError } from '../lib/firebase';
+import { APP_VERSION } from '../lib/releaseInfo';
 import { sfx } from '../lib/audio';
 
 interface AccountModalProps {
   initialTab?: 'account' | 'backups' | 'privacy' | 'access';
   onRestoreBackup?: (entry: SaveSlotEntry) => void;
   onReturnToStart?: () => void;
+  onOpenSupport?: (tab?: 'changelog' | 'report' | 'diagnostics') => void;
   onClose: () => void;
 }
 
@@ -32,6 +35,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   initialTab = 'account',
   onRestoreBackup,
   onReturnToStart,
+  onOpenSupport,
   onClose,
 }) => {
   const {
@@ -299,10 +303,26 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 )}
               </div>
 
-              <div className="panel-surface rounded-xl p-4 text-xs text-[#C5CEE3] space-y-1.5">
-                <div className="font-semibold text-[#F2EEE4] flex items-center gap-1.5">
-                  <ShieldCheck size={14} className="text-[#36D399]" />
-                  Multi-Player Save Isolation Guaranteed
+              <div className="panel-surface rounded-xl p-4 text-xs text-[#C5CEE3] space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-semibold text-[#F2EEE4] flex items-center gap-1.5">
+                    <ShieldCheck size={14} className="text-[#36D399]" />
+                    Multi-Player Save Isolation Guaranteed
+                  </div>
+                  {onOpenSupport && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sfx.click();
+                        onClose();
+                        onOpenSupport('changelog');
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-[#141A2E] hover:bg-[#1E2642] border border-white/12 text-[11px] font-semibold text-[#F5C758] inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Bug size={12} />
+                      v{APP_VERSION} Changelog, Bug Report &amp; Diagnostics
+                    </button>
+                  )}
                 </div>
                 <ul className="space-y-1 text-[#9BA8C7]">
                   <li>• Every account writes exclusively inside its own server-verified Firestore path.</li>

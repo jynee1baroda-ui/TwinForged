@@ -73,6 +73,13 @@ interface StoredRoom {
   guestName: string | null;
   guestSquadCode: string | null;
   guestSquadAuthor: string | null;
+  hostToken: string;
+  guestToken: string | null;
+}
+
+function toPublicRoom(room: StoredRoom) {
+  const { hostToken: _h, guestToken: _g, ...pub } = room;
+  return pub;
 }
 
 interface RateBucket {
@@ -186,6 +193,24 @@ function cleanText(input: unknown, fallback: string, maxLen: number): string {
   return trimmed;
 }
 
+const VALID_BC_PERKS = new Set(['none', 'honey', 'garlic', 'meat', 'melon', 'chili', 'horn', 'pike']);
+
+function parseNonNegativeSafeInt(value: unknown, max = 999): number | null {
+  if (value === undefined || value === null) return 0;
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  if (typeof value === 'string' && value.trim() === '') return 0;
+  const num = Number(value);
+  if (!Number.isSafeInteger(num) || num < 0 || num > max) return null;
+  return num;
+}
+
+function tokensEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
 function verifyDecodedSquadPayload(rawSquad: string, expectedGame: ArenaGame): boolean {
   if (!SQUAD_CODE_RE.test(rawSquad)) return false;
   const prefix = rawSquad.slice(0, 3);
@@ -197,7 +222,35 @@ function verifyDecodedSquadPayload(rawSquad: string, expectedGame: ArenaGame): b
     const parsed: unknown = JSON.parse(decoded);
     if (!Array.isArray(parsed) || parsed.length === 0 || parsed.length > 8) return false;
     if (hasUnsafeObjectKey(parsed)) return false;
-    return true;
+
+    if (expectedGame === 'crown-hex') {
+      for (const entry of parsed) {
+        if (!Array.isArray(entry) || entry.length < 4 || typeof entry[0] !== 'string') return false;
+        if (!/^[a-z0-9_]{2,40}$/.test(entry[0])) return false;
+        if (typeof entry[1] !== 'number' || !Number.isInteger(entry[1]) || entry[1] < 1 || entry[1] > 5) return false;
+        if (typeof entry[2] !== 'number' || !Number.isInteger(entry[2]) || entry[2] < 0 || entry[2] > 5) return false;
+        if (typeof entry[3] !== 'number' || !Number.isInteger(entry[3]) || entry[3] < 0 || entry[3] > 5) return false;
+        if (entry[4] !== undefined) {
+          if (!Array.isArray(entry[4]) || entry[4].length > 3) return false;
+          if (!entry[4].every((it) => typeof it === 'string' && /^[a-z0-9_]{2,32}$/.test(it))) return false;
+        }
+      }
+      return true;
+    }
+
+    if (parsed.length > 5) return false;
+    let hasUnit = false;
+    for (const entry of parsed) {
+      if (entry === null) continue;
+      if (!Array.isArray(entry) || entry.length < 5 || typeof entry[0] !== 'string') return false;
+      if (!/^[a-z0-9_]{2,40}$/.test(entry[0])) return false;
+      if (typeof entry[1] !== 'number' || !Number.isInteger(entry[1]) || entry[1] < 1 || entry[1] > 50) return false;
+      if (typeof entry[2] !== 'number' || !Number.isInteger(entry[2]) || entry[2] < 1 || entry[2] > 50) return false;
+      if (typeof entry[3] !== 'number' || !Number.isInteger(entry[3]) || entry[3] < 0 || entry[3] > 5) return false;
+      if (typeof entry[4] !== 'string' || !VALID_BC_PERKS.has(entry[4])) return false;
+      hasUnit = true;
+    }
+    return hasUnit;
   } catch {
     return false;
   }
@@ -308,9 +361,11 @@ async function startServer() {
       guestName: null,
       guestSquadCode: null,
       guestSquadAuthor: null,
+      hostToken: crypto.randomBytes(16).toString('hex'),
+      guestToken: null,
     };
     rooms.set(code, room);
-    res.status(201).json(room);
+    res.status(201).json({ ...toPublicRoom(room), hostToken: room.hostToken });
   });
 
   app.post('/api/rooms/:code/join', squadPostLimiter, (req: Request, res: Response) => {
@@ -338,10 +393,25 @@ async function startServer() {
       res.status(404).json({ error: 'Room not found or expired.' });
       return;
     }
+    const providedGuestToken = String(req.headers['x-room-token'] ?? req.body.token ?? '');
+    if (room.guestToken && (!providedGuestToken || !tokensEqual(providedGuestToken, room.guestToken))) {
+      res.status(409).json({ error: 'A friend has already joined this room.' });
+      return;
+    }
     const guestName = cleanText(req.body.guestName, 'Challenger Friend', 20);
     room.guestName = guestName;
+    if (!room.guestToken) {
+      room.guestToken = crypto.randomBytes(16).toString('hex');
+    }
     room.updatedAt = Date.now();
-    res.json({ ok: true, code: room.code, hostName: room.hostName, guestName: room.guestName, game: room.game });
+    res.json({
+      ok: true,
+      code: room.code,
+      hostName: room.hostName,
+      guestName: room.guestName,
+      game: room.game,
+      guestToken: room.guestToken,
+    });
   });
 
   app.post('/api/rooms/:code/guest-squad', squadPostLimiter, (req: Request, res: Response) => {
@@ -354,6 +424,11 @@ async function startServer() {
     const room = rooms.get(code);
     if (!room) {
       res.status(404).json({ error: 'Room not found or expired.' });
+      return;
+    }
+    const token = String(req.headers['x-room-token'] ?? req.body.token ?? '');
+    if (!room.guestToken || !token || !tokensEqual(token, room.guestToken)) {
+      res.status(403).json({ error: 'Valid room guest token required to post guest squad.' });
       return;
     }
     const rawSquad = typeof req.body.squadCode === 'string' ? req.body.squadCode.trim() : '';
@@ -395,7 +470,7 @@ async function startServer() {
     }
     if (liveWs) {
       res.json({
-        ...room,
+        ...toPublicRoom(room),
         hostName: liveWs.hostName || room.hostName,
         guestName: liveWs.guestName || room.guestName,
         isLive2v2: true,
@@ -403,7 +478,7 @@ async function startServer() {
       });
       return;
     }
-    res.json(room);
+    res.json(toPublicRoom(room));
   });
 
   app.post('/api/rooms/:code/squad', squadPostLimiter, (req: Request, res: Response) => {
@@ -416,6 +491,11 @@ async function startServer() {
     const room = rooms.get(code);
     if (!room) {
       res.status(404).json({ error: 'Room not found or expired.' });
+      return;
+    }
+    const token = String(req.headers['x-room-token'] ?? req.body.token ?? '');
+    if (!token || !tokensEqual(token, room.hostToken)) {
+      res.status(403).json({ error: 'Valid room host token required to post host squad.' });
       return;
     }
     const rawSquad = typeof req.body.squadCode === 'string' ? req.body.squadCode.trim() : '';
@@ -476,10 +556,14 @@ async function startServer() {
       res.status(400).json({ ok: false, error: 'Invalid materials payload.' });
       return;
     }
-    const reqBlade = Number(materials.blade ?? 0);
-    const reqRod = Number(materials.rod ?? 0);
-    const reqMail = Number(materials.mail ?? 0);
-    const reqEssence = Number(materials.essence ?? 0);
+    const reqBlade = parseNonNegativeSafeInt(materials.blade);
+    const reqRod = parseNonNegativeSafeInt(materials.rod);
+    const reqMail = parseNonNegativeSafeInt(materials.mail);
+    const reqEssence = parseNonNegativeSafeInt(materials.essence);
+    if (reqBlade === null || reqRod === null || reqMail === null || reqEssence === null) {
+      res.status(400).json({ ok: false, error: 'Material quantities must be non-negative whole integers.' });
+      return;
+    }
 
     if (relicMode) {
       if (reqBlade < 1 || reqMail < 1 || reqEssence < 1) {
@@ -496,6 +580,7 @@ async function startServer() {
   });
 
   const pvpQueue: Array<{ sessionId: string; name: string; game: string; queuedAt: number }> = [];
+  const MAX_PVP_QUEUE = 500;
 
   app.post('/api/pvp/queue', createRoomLimiter, (req: Request, res: Response) => {
     const game = cleanText(req.body.game, 'crown-hex', 20);
@@ -520,11 +605,56 @@ async function startServer() {
       return;
     }
 
+    while (pvpQueue.length >= MAX_PVP_QUEUE) {
+      pvpQueue.shift();
+    }
     pvpQueue.push({ sessionId, name, game, queuedAt: now });
     const shadowNames = ['Shadow General Vex', 'Ironclad Baron', 'Gilded Archon', 'Dusk Vanguard', 'Obsidian Warden'];
     const oppName = shadowNames[crypto.randomInt(0, shadowNames.length)];
     const roomCode = `TF-PVP-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
     res.json({ matched: true, opponentName: oppName, roomCode });
+  });
+
+  const feedbackReports: Array<{
+    ticketId: string;
+    category: 'bug' | 'exploit' | 'balance' | 'feedback';
+    title: string;
+    details: string;
+    version: string;
+    createdAt: number;
+  }> = [];
+
+  app.post('/api/feedback', createRoomLimiter, (req: Request, res: Response) => {
+    const rawCat = typeof req.body.category === 'string' ? req.body.category : 'bug';
+    const category: 'bug' | 'exploit' | 'balance' | 'feedback' =
+      rawCat === 'exploit' || rawCat === 'balance' || rawCat === 'feedback' ? rawCat : 'bug';
+    const title = cleanText(req.body.title, '', 80);
+    const rawDetails = typeof req.body.details === 'string' ? req.body.details : '';
+    const details = rawDetails
+      .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+      .trim()
+      .slice(0, 1200);
+    const version = cleanText(req.body.version, '1.0.0', 20);
+
+    if (title.length < 3 || details.length < 8) {
+      res.status(400).json({ error: 'Please include a short title and at least 8 characters describing the issue.' });
+      return;
+    }
+
+    const ticketId = `TF-${category.slice(0, 3).toUpperCase()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+    feedbackReports.push({
+      ticketId,
+      category,
+      title,
+      details,
+      version,
+      createdAt: Date.now(),
+    });
+    while (feedbackReports.length > 120) {
+      feedbackReports.shift();
+    }
+
+    res.json({ ok: true, ticketId, receivedAt: Date.now() });
   });
 
   app.use('/api/*', (_req: Request, res: Response) => {
@@ -602,9 +732,23 @@ export class ErrorOverlay extends HTMLElement {}
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(__dirname, fs.existsSync(path.resolve(__dirname, 'index.html')) ? '.' : 'dist');
+    const distDir =
+      path.basename(__dirname) === 'dist'
+        ? __dirname
+        : path.resolve(__dirname, 'dist');
     const indexHtml = path.resolve(distDir, 'index.html');
-    app.use(express.static(distDir));
+    const isBlockedStaticPath = (pathname: string) =>
+      /(^|\/)\./.test(pathname) ||
+      /\.(ts|tsx|map|rules|md|lock|json)$/i.test(pathname) ||
+      /^\/(server|scripts|src)(\/|$)/i.test(pathname);
+    app.use((req: Request, res: Response, next: NextFunction) => {
+      if (isBlockedStaticPath(req.path)) {
+        res.status(404).send('Not found.');
+        return;
+      }
+      next();
+    });
+    app.use(express.static(distDir, { dotfiles: 'ignore' }));
     app.get('*', (req: Request, res: Response) => {
       let decodedPath = req.path;
       try {
@@ -613,8 +757,8 @@ export class ErrorOverlay extends HTMLElement {}
         res.status(400).send('Invalid request path.');
         return;
       }
-      if (decodedPath.includes('\0')) {
-        res.status(400).send('Invalid request path.');
+      if (decodedPath.includes('\0') || isBlockedStaticPath(decodedPath)) {
+        res.status(404).send('Not found.');
         return;
       }
       const requested = path.resolve(distDir, '.' + decodedPath);

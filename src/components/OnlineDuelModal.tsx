@@ -25,12 +25,20 @@ interface OnlineDuelModalProps {
 }
 
 export const OnlineDuelModal: React.FC<OnlineDuelModalProps> = ({ onLaunchPvpDuel, onClose }) => {
-  const { preferences } = usePlayer();
+  const { progression } = usePlayer();
   const [selectedGame, setSelectedGame] = useState<PvpGameMode>('crown-hex');
-  const [playerName, setPlayerName] = useState(() => preferences.qol.activeTitle ? 'Commander' : 'Challenger');
+  const [playerName, setPlayerName] = useState(() => progression.displayName || 'Commander');
   const [searching, setSearching] = useState(false);
   const [searchTime, setSearchTime] = useState(0);
   const [matchFound, setMatchFound] = useState<{ opponentName: string; roomCode: string } | null>(null);
+
+  useEffect(() => {
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [onClose]);
 
   useEffect(() => {
     let timer: number;
@@ -135,8 +143,17 @@ export const OnlineDuelModal: React.FC<OnlineDuelModalProps> = ({ onLaunchPvpDue
   ];
 
   return (
-    <div className="fixed inset-0 z-50 overlay-scrim flex items-center justify-center p-4">
-      <div className="w-full max-w-lg modal-frame rounded-2xl overflow-hidden anim-toast-in">
+    <div
+      className="fixed inset-0 z-50 overlay-scrim flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Online PvP Matchmaking"
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-lg modal-frame rounded-2xl overflow-hidden anim-toast-in"
+      >
         {/* Header */}
         <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">

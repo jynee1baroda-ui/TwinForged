@@ -201,15 +201,26 @@ export function simulateBannerClash(
         } else if (dead.defId === 'bc_hedgehog') {
           const splash = 2 * dead.level;
           const floats: { uid: string; text: string; color: string }[] = [];
-          for (const u of [...allies, ...enemies]) {
+          const hitTargets: Array<{ unit: BcBattleUnit; teamRef: BcBattleUnit[] }> = [];
+          for (const u of allies) {
             const res = applyDamage(u, splash, false);
             floats.push({ uid: u.uid, text: `-${res.actual}`, color: '#F28B82' });
+            hitTargets.push({ unit: u, teamRef: allies });
+          }
+          for (const u of enemies) {
+            const res = applyDamage(u, splash, false);
+            floats.push({ uid: u.uid, text: `-${res.actual}`, color: '#F28B82' });
+            hitTargets.push({ unit: u, teamRef: enemies });
           }
           pushFrame({
             kind: 'ability',
             message: `${dead.name} bursts spikes for ${splash} to all!`,
             floats,
           });
+          for (const entry of hitTargets) {
+            const curIdx = entry.teamRef.indexOf(entry.unit);
+            if (curIdx !== -1) processHurtTriggers(entry.unit, curIdx, entry.teamRef);
+          }
         }
 
         // Honey Perk Summon
@@ -255,6 +266,10 @@ export function simulateBannerClash(
           targetUids: picks.map((p) => p.uid),
           floats,
         });
+        for (const tgt of picks) {
+          const curIdx = enemies.indexOf(tgt);
+          if (curIdx !== -1) processHurtTriggers(tgt, curIdx, enemies);
+        }
         processFaints();
       } else if (u.defId === 'bc_alchemist') {
         const strongest = [...allies].sort((a, b) => b.atk - a.atk).slice(0, 2);
@@ -269,7 +284,7 @@ export function simulateBannerClash(
         });
       } else if (u.defId === 'bc_paladin' && allies.length > 0) {
         const front = allies[0];
-        if (front.perk === 'none') {
+        if (u.level >= 2 && (front.perk === 'none' || front.perk === 'garlic')) {
           front.perk = 'melon';
           front.melonCharges = 1;
           pushFrame({
@@ -277,7 +292,16 @@ export function simulateBannerClash(
             message: `${u.name} wards ${front.name} with Iron Melon!`,
             actingUid: u.uid,
             targetUids: [front.uid],
-            floats: [{ uid: front.uid, text: 'Shield!', color: '#7CE8FF' }],
+            floats: [{ uid: front.uid, text: 'Melon!', color: '#7CE8FF' }],
+          });
+        } else if (u.level === 1 && front.perk === 'none') {
+          front.perk = 'garlic';
+          pushFrame({
+            kind: 'buff',
+            message: `${u.name} wards ${front.name} with Garlic Armor!`,
+            actingUid: u.uid,
+            targetUids: [front.uid],
+            floats: [{ uid: front.uid, text: 'Armor!', color: '#8EC5FC' }],
           });
         } else {
           const boost = 3 * u.level;
@@ -362,36 +386,45 @@ export function simulateBannerClash(
       }
     }
 
+    processFaints();
+    if (teamA.length === 0 || teamB.length === 0) break;
+    const clashA = teamA[0];
+    const clashB = teamB[0];
+
     // Simultaneous Clash!
-    const dmgToB = applyDamage(frontB, frontA.atk, true, frontA.perk);
-    const dmgToA = applyDamage(frontA, frontB.atk, true, frontB.perk);
+    const dmgToB = applyDamage(clashB, clashA.atk, true, clashA.perk);
+    const dmgToA = applyDamage(clashA, clashB.atk, true, clashB.perk);
 
     const floats: { uid: string; text: string; color: string }[] = [
-      { uid: frontB.uid, text: dmgToB.absorbed ? `Blocked! -${dmgToB.actual}` : `-${dmgToB.actual}`, color: dmgToB.absorbed ? '#8EC5FC' : '#F28B82' },
-      { uid: frontA.uid, text: dmgToA.absorbed ? `Blocked! -${dmgToA.actual}` : `-${dmgToA.actual}`, color: dmgToA.absorbed ? '#8EC5FC' : '#F28B82' },
+      { uid: clashB.uid, text: dmgToB.absorbed ? `Blocked! -${dmgToB.actual}` : `-${dmgToB.actual}`, color: dmgToB.absorbed ? '#8EC5FC' : '#F28B82' },
+      { uid: clashA.uid, text: dmgToA.absorbed ? `Blocked! -${dmgToA.actual}` : `-${dmgToA.actual}`, color: dmgToA.absorbed ? '#8EC5FC' : '#F28B82' },
     ];
 
-    if ((frontA.perk === 'chili' || frontA.perk === 'pike') && teamB[1]) {
-      const dmgVal = frontA.perk === 'chili' ? 5 : 4;
-      const res = applyDamage(teamB[1], dmgVal, false);
-      floats.push({ uid: teamB[1].uid, text: `-${res.actual} ${frontA.perk === 'pike' ? 'pierce' : 'splash'}`, color: frontA.perk === 'pike' ? '#7CE8FF' : '#F08C5A' });
+    const splashB = (clashA.perk === 'chili' || clashA.perk === 'pike') ? teamB[1] ?? null : null;
+    if (splashB) {
+      const dmgVal = clashA.perk === 'chili' ? 5 : 4;
+      const res = applyDamage(splashB, dmgVal, false);
+      floats.push({ uid: splashB.uid, text: `-${res.actual} ${clashA.perk === 'pike' ? 'pierce' : 'splash'}`, color: clashA.perk === 'pike' ? '#7CE8FF' : '#F08C5A' });
     }
-    if ((frontB.perk === 'chili' || frontB.perk === 'pike') && teamA[1]) {
-      const dmgVal = frontB.perk === 'chili' ? 5 : 4;
-      const res = applyDamage(teamA[1], dmgVal, false);
-      floats.push({ uid: teamA[1].uid, text: `-${res.actual} ${frontB.perk === 'pike' ? 'pierce' : 'splash'}`, color: frontB.perk === 'pike' ? '#7CE8FF' : '#F08C5A' });
+    const splashA = (clashB.perk === 'chili' || clashB.perk === 'pike') ? teamA[1] ?? null : null;
+    if (splashA) {
+      const dmgVal = clashB.perk === 'chili' ? 5 : 4;
+      const res = applyDamage(splashA, dmgVal, false);
+      floats.push({ uid: splashA.uid, text: `-${res.actual} ${clashB.perk === 'pike' ? 'pierce' : 'splash'}`, color: clashB.perk === 'pike' ? '#7CE8FF' : '#F08C5A' });
     }
 
     pushFrame({
       kind: 'clash',
-      message: `${frontA.name} hits for ${dmgToB.actual} · ${frontB.name} hits for ${dmgToA.actual}.`,
-      actingUid: frontA.uid,
-      targetUids: [frontA.uid, frontB.uid],
+      message: `${clashA.name} hits for ${dmgToB.actual} · ${clashB.name} hits for ${dmgToA.actual}.`,
+      actingUid: clashA.uid,
+      targetUids: [clashA.uid, clashB.uid],
       floats,
     });
 
-    processHurtTriggers(frontA, 0, teamA);
-    processHurtTriggers(frontB, 0, teamB);
+    processHurtTriggers(clashA, 0, teamA);
+    processHurtTriggers(clashB, 0, teamB);
+    if (splashB && teamB[1]) processHurtTriggers(splashB, 1, teamB);
+    if (splashA && teamA[1]) processHurtTriggers(splashA, 1, teamA);
     processFaints();
   }
 

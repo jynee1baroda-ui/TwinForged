@@ -1,7 +1,9 @@
 import React, { useMemo } from 'react';
 import {
+  Bug,
   Calendar,
   CheckCircle2,
+  FileCode2,
   Flame,
   FolderOpen,
   Globe,
@@ -9,6 +11,7 @@ import {
   HelpCircle,
   Palette,
   Play,
+  ShieldCheck,
   Sparkles,
   Swords,
   Trophy,
@@ -24,6 +27,7 @@ import {
 } from '../lib/dailyChallenge';
 import { getBoardTheme, getPedestalSeal, getVictoryStamp } from '../lib/cosmetics';
 import { getRankTier, xpForNextLevel } from '../lib/progression';
+import { APP_VERSION } from '../lib/releaseInfo';
 import { PersistentStats, SaveSlotEntry } from '../lib/storage';
 import { OakenCornerRivets, OakenDivider, OakenEmbers, OakenHearthGlow } from './OakenAtmosphere';
 import { UnitEmblem } from './UnitArt';
@@ -45,6 +49,7 @@ interface LobbyViewProps {
   onOpenForge: () => void;
   onOpenArmory: () => void;
   onOpenGuide: () => void;
+  onOpenSupport?: (tab?: 'changelog' | 'report' | 'diagnostics') => void;
   onResumeLatest: () => void;
 }
 
@@ -64,6 +69,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   onOpenForge,
   onOpenArmory,
   onOpenGuide,
+  onOpenSupport,
   onResumeLatest,
 }) => {
   const { progression, preferences } = usePlayer();
@@ -87,6 +93,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           src={ASSETS.forgeLobbyBg}
           alt="Twinforge Arena candlelit guildhall war table"
           referrerPolicy="no-referrer"
+          onError={(e) => {
+            e.currentTarget.style.opacity = '0';
+          }}
           className="absolute inset-0 w-full h-full object-cover opacity-68"
         />
         <div className="absolute inset-0 bg-gradient-to-r from-[#120B07]/94 via-[#170F0A]/78 to-[#120B07]/76" />
@@ -101,6 +110,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               src={ASSETS.crestTwinforge}
               alt="Twinforge Arena hexagonal brass crest"
               referrerPolicy="no-referrer"
+              onError={(e) => {
+                e.currentTarget.style.opacity = '0';
+              }}
               className="hidden sm:block w-22 h-22 rounded-2xl object-cover oaken-rune-ring shrink-0"
             />
             <div className="space-y-2 min-w-0">
@@ -148,6 +160,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                   src={equippedBoard.boardBgUrl ?? ASSETS.crownHexArenaBg}
                   alt={equippedBoard.name}
                   referrerPolicy="no-referrer"
+                  onError={(e) => {
+                    e.currentTarget.style.opacity = '0';
+                  }}
                   className="w-7 h-5 rounded border border-white/20 object-cover shrink-0"
                 />
                 <span>
@@ -370,6 +385,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               }
               alt={`Crown Hex miniature champions on ${equippedBoard.name} tactical board`}
               referrerPolicy="no-referrer"
+              onError={(e) => {
+                e.currentTarget.style.opacity = '0';
+              }}
               className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.05]"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[#0F131B] via-[#0F131B]/28 to-transparent" />
@@ -434,6 +452,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               src={ASSETS.bannerClashCard}
               alt="Banner Clash heraldic knights facing off across a twilight stone bridge"
               referrerPolicy="no-referrer"
+              onError={(e) => {
+                e.currentTarget.style.opacity = '0';
+              }}
               className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.05]"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[#0F131B] via-[#0F131B]/28 to-transparent" />
@@ -490,6 +511,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               src={ASSETS.relicBlitzCard}
               alt="Relic Blitz master forge anvil with engraved greatsword, rune staff, and emerald bow"
               referrerPolicy="no-referrer"
+              onError={(e) => {
+                e.currentTarget.style.opacity = '0';
+              }}
               className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.05]"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[#0F131B] via-[#0F131B]/28 to-transparent" />
@@ -562,6 +586,50 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           </div>
         </div>
       </section>
+
+      {/* Calm Release, Autosave & Support Footer */}
+      <footer className="rounded-2xl border border-white/10 bg-[#0E121B]/80 px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[#9BA8C7]">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span className="inline-flex items-center gap-1.5 text-[#D8CBB3]">
+            <ShieldCheck size={13} className="text-[#36D399]" />
+            Autosave &amp; Cloud Vault Ready
+          </span>
+          <span aria-hidden="true" className="text-[#566078]">·</span>
+          <button
+            type="button"
+            onClick={() => onOpenSupport?.('changelog')}
+            className="font-mono text-[#F5C758] hover:text-[#FFE9B0] hover:underline underline-offset-4 cursor-pointer"
+          >
+            Release v{APP_VERSION}
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onOpenSupport?.('changelog')}
+            className="px-2.5 py-1 rounded-lg bg-[#141A2E] hover:bg-[#1E2642] border border-white/10 text-[11px] font-semibold text-[#D8E0EF] cursor-pointer transition-colors"
+          >
+            Changelog &amp; Known Issues
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenSupport?.('report')}
+            className="px-2.5 py-1 rounded-lg bg-[#141A2E] hover:bg-[#1E2642] border border-white/10 text-[11px] font-semibold text-[#F5C758] inline-flex items-center gap-1 cursor-pointer transition-colors"
+          >
+            <Bug size={11} />
+            Report Bug / Exploit
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenSupport?.('diagnostics')}
+            className="px-2.5 py-1 rounded-lg bg-[#141A2E] hover:bg-[#1E2642] border border-white/10 text-[11px] font-semibold text-[#9ED0FF] inline-flex items-center gap-1 cursor-pointer transition-colors"
+          >
+            <FileCode2 size={11} />
+            Diagnostics
+          </button>
+        </div>
+      </footer>
     </div>
   );
 };

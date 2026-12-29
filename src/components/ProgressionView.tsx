@@ -214,6 +214,9 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({ initialTab = '
           src={ASSETS.trophyHallBg}
           alt=""
           referrerPolicy="no-referrer"
+          onError={(e) => {
+            e.currentTarget.style.opacity = '0';
+          }}
           className="absolute inset-0 w-full h-full object-cover opacity-48"
         />
         <div className="absolute inset-0 bg-gradient-to-r from-[#120B07]/95 via-[#18100A]/84 to-[#120B07]/92" />
@@ -443,8 +446,8 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({ initialTab = '
             {(
               [
                 { id: 'all', label: 'All Objectives' },
-                { id: 'required', label: '[REQ] Core Progression' },
-                { id: 'optional', label: '[OPT] Bonus Goals' },
+                { id: 'required', label: 'Core Progression' },
+                { id: 'optional', label: 'Bonus Goals' },
               ] as const
             ).map((f) => (
               <button
@@ -483,7 +486,7 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({ initialTab = '
                     <div>
                       <div className="text-[10px] font-mono font-semibold uppercase tracking-wide flex items-center gap-2">
                         <span className={isReq ? 'text-[#F5B742]' : 'text-[#9BA8C7]'}>
-                          {isReq ? '[REQ]' : '[OPT]'} {q.category}
+                          {isReq ? 'Core' : 'Bonus'} · {q.category}
                         </span>
                       </div>
                       <h3 className="text-sm font-bold text-[#F2EEE4]">{q.title}</h3>
@@ -565,7 +568,7 @@ export const ProgressionView: React.FC<ProgressionViewProps> = ({ initialTab = '
                             ch.cadence === 'daily' ? 'text-[#5BA4F5]' : 'text-[#F5B742]'
                           }`}
                         >
-                          [{ch.cadence}] Strategic Challenge
+                          {ch.cadence === 'daily' ? 'Daily Challenge' : 'Weekly Challenge'}
                         </span>
                         <h3 className="text-sm font-bold text-[#F2EEE4] mt-0.5">{ch.title}</h3>
                         <p className="text-xs text-[#9BA8C7] mt-0.5">{ch.description}</p>

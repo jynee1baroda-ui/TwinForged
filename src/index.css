@@ -686,9 +686,49 @@ html[data-simplified-combat="true"] .oaken-shimmer::after {
 .anim-frost-drift { animation: frost-drift 5.6s linear infinite; }
 .anim-victory-burst { animation: victory-spark-burst 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
 
+@keyframes sakura-petal-fall {
+  0% { transform: translateY(-16px) translateX(-10px) rotate(0deg) scale(0.85); opacity: 0; }
+  25% { opacity: 0.9; }
+  75% { opacity: 0.72; }
+  100% { transform: translateY(28px) translateX(18px) rotate(140deg) scale(1); opacity: 0; }
+}
+
+@keyframes storm-arc-pulse {
+  0%, 100% { opacity: 0.3; transform: scale(0.88); }
+  45% { opacity: 0.95; transform: scale(1.22); }
+  65% { opacity: 0.45; transform: scale(0.95); }
+}
+
+@keyframes seal-orbit-reverse {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+@keyframes seal-mote-orbit {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes seal-halo-pulse {
+  0%, 100% { opacity: 0.55; transform: scale(0.96); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+
+.anim-sakura-drift { animation: sakura-petal-fall 6.4s ease-in-out infinite; }
+.anim-storm-pulse { animation: storm-arc-pulse 2.8s ease-in-out infinite; }
+.anim-seal-spin-reverse { animation: seal-orbit-reverse 18s linear infinite; }
+.anim-seal-mote-orbit { animation: seal-mote-orbit 7.5s linear infinite; }
+.anim-seal-halo { animation: seal-halo-pulse 2.8s ease-in-out infinite; }
+
 html[data-simplified-combat="true"] .anim-rune-orbit,
 html[data-simplified-combat="true"] .anim-mote-float,
-html[data-simplified-combat="true"] .anim-frost-drift {
+html[data-simplified-combat="true"] .anim-frost-drift,
+html[data-simplified-combat="true"] .anim-sakura-drift,
+html[data-simplified-combat="true"] .anim-storm-pulse,
+html[data-simplified-combat="true"] .anim-seal-spin,
+html[data-simplified-combat="true"] .anim-seal-spin-reverse,
+html[data-simplified-combat="true"] .anim-seal-mote-orbit,
+html[data-simplified-combat="true"] .anim-seal-halo {
   animation: none !important;
 }
 
@@ -736,69 +776,218 @@ html[data-simplified-combat="true"] .anim-frost-drift {
     0 20px 50px rgba(0, 0, 0, 0.7);
 }
 
-/* Visible ally tile inlays overlaid cleanly above base cell colors */
+.board-theme-abyssal_tide {
+  border-color: rgba(45, 212, 191, 0.78) !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(94, 234, 212, 0.26),
+    inset 0 0 48px rgba(14, 116, 144, 0.42),
+    0 0 34px rgba(45, 212, 191, 0.28),
+    0 18px 48px rgba(0, 0, 0, 0.68);
+}
+
+.board-theme-astral_amethyst {
+  border-color: rgba(192, 132, 252, 0.8) !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(232, 121, 249, 0.28),
+    inset 0 0 48px rgba(91, 33, 182, 0.42),
+    0 0 36px rgba(192, 132, 252, 0.28),
+    0 18px 48px rgba(0, 0, 0, 0.7);
+}
+
+.board-theme-bloodmoon_citadel {
+  border-color: rgba(248, 113, 113, 0.84) !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(252, 165, 165, 0.28),
+    inset 0 0 50px rgba(153, 27, 27, 0.46),
+    0 0 36px rgba(248, 113, 113, 0.3),
+    0 20px 50px rgba(0, 0, 0, 0.72);
+}
+
+.board-theme-jade_courtyard {
+  border-color: rgba(110, 231, 183, 0.8) !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(253, 230, 138, 0.26),
+    inset 0 0 46px rgba(4, 120, 87, 0.36),
+    0 0 34px rgba(52, 211, 153, 0.26),
+    0 18px 48px rgba(0, 0, 0, 0.66);
+}
+
+.board-theme-stormforge_basalt {
+  border-color: rgba(96, 165, 250, 0.84) !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(246, 207, 119, 0.28),
+    inset 0 0 48px rgba(29, 78, 216, 0.42),
+    0 0 38px rgba(124, 232, 255, 0.3),
+    0 20px 52px rgba(0, 0, 0, 0.72);
+}
+
+/* Visible ally & enemy tile inlays overlaid cleanly above base cell colors */
 .board-tile-ally-oaken_classic {
   box-shadow: inset 0 1px 0 rgba(255, 235, 190, 0.12);
+}
+.board-tile-enemy-oaken_classic {
+  box-shadow: inset 0 1px 0 rgba(242, 100, 93, 0.12);
 }
 .board-tile-ally-mossy_glade {
   background-image: linear-gradient(155deg, rgba(54, 211, 153, 0.16) 0%, rgba(11, 36, 26, 0.45) 100%) !important;
   border-color: rgba(82, 229, 176, 0.56) !important;
   box-shadow: inset 0 0 0 1px rgba(167, 243, 208, 0.22), inset 0 0 16px rgba(54, 211, 153, 0.16);
 }
+.board-tile-enemy-mossy_glade {
+  background-image: linear-gradient(155deg, rgba(160, 74, 88, 0.18) 0%, rgba(18, 22, 18, 0.52) 100%) !important;
+  border-color: rgba(167, 112, 120, 0.44) !important;
+}
 .board-tile-ally-ember_hearth {
   background-image: linear-gradient(155deg, rgba(245, 133, 73, 0.18) 0%, rgba(38, 14, 9, 0.5) 100%) !important;
   border-color: rgba(245, 133, 73, 0.62) !important;
   box-shadow: inset 0 0 0 1px rgba(255, 203, 99, 0.22), inset 0 0 16px rgba(245, 100, 45, 0.18);
+}
+.board-tile-enemy-ember_hearth {
+  background-image: linear-gradient(155deg, rgba(196, 62, 42, 0.22) 0%, rgba(34, 10, 8, 0.56) 100%) !important;
+  border-color: rgba(220, 88, 68, 0.5) !important;
 }
 .board-tile-ally-frost_runewood {
   background-image: linear-gradient(155deg, rgba(124, 232, 255, 0.18) 0%, rgba(13, 29, 52, 0.5) 100%) !important;
   border-color: rgba(124, 232, 255, 0.58) !important;
   box-shadow: inset 0 0 0 1px rgba(196, 245, 255, 0.22), inset 0 0 16px rgba(96, 165, 250, 0.18);
 }
+.board-tile-enemy-frost_runewood {
+  background-image: linear-gradient(155deg, rgba(122, 86, 152, 0.2) 0%, rgba(18, 22, 44, 0.56) 100%) !important;
+  border-color: rgba(152, 114, 184, 0.48) !important;
+}
 .board-tile-ally-royal_gilded {
   background-image: linear-gradient(155deg, rgba(246, 207, 119, 0.22) 0%, rgba(44, 28, 12, 0.52) 100%) !important;
   border-color: rgba(246, 207, 119, 0.7) !important;
   box-shadow: inset 0 0 0 1px rgba(255, 244, 200, 0.3), inset 0 0 18px rgba(245, 183, 66, 0.2);
 }
+.board-tile-enemy-royal_gilded {
+  background-image: linear-gradient(155deg, rgba(176, 54, 72, 0.22) 0%, rgba(36, 12, 18, 0.56) 100%) !important;
+  border-color: rgba(212, 92, 108, 0.52) !important;
+}
+.board-tile-ally-abyssal_tide {
+  background-image: linear-gradient(155deg, rgba(45, 212, 191, 0.2) 0%, rgba(9, 34, 46, 0.54) 100%) !important;
+  border-color: rgba(45, 212, 191, 0.62) !important;
+  box-shadow: inset 0 0 0 1px rgba(153, 246, 228, 0.22), inset 0 0 16px rgba(14, 116, 144, 0.24);
+}
+.board-tile-enemy-abyssal_tide {
+  background-image: linear-gradient(155deg, rgba(164, 68, 92, 0.2) 0%, rgba(22, 14, 28, 0.58) 100%) !important;
+  border-color: rgba(186, 86, 112, 0.48) !important;
+}
+.board-tile-ally-astral_amethyst {
+  background-image: linear-gradient(155deg, rgba(192, 132, 252, 0.22) 0%, rgba(26, 12, 48, 0.56) 100%) !important;
+  border-color: rgba(192, 132, 252, 0.64) !important;
+  box-shadow: inset 0 0 0 1px rgba(233, 213, 255, 0.24), inset 0 0 18px rgba(139, 92, 246, 0.24);
+}
+.board-tile-enemy-astral_amethyst {
+  background-image: linear-gradient(155deg, rgba(217, 70, 142, 0.2) 0%, rgba(36, 10, 28, 0.58) 100%) !important;
+  border-color: rgba(232, 102, 166, 0.5) !important;
+}
+.board-tile-ally-bloodmoon_citadel {
+  background-image: linear-gradient(155deg, rgba(248, 113, 113, 0.2) 0%, rgba(38, 10, 14, 0.58) 100%) !important;
+  border-color: rgba(248, 113, 113, 0.64) !important;
+  box-shadow: inset 0 0 0 1px rgba(254, 202, 202, 0.22), inset 0 0 18px rgba(185, 28, 28, 0.24);
+}
+.board-tile-enemy-bloodmoon_citadel {
+  background-image: linear-gradient(155deg, rgba(180, 42, 52, 0.26) 0%, rgba(26, 6, 8, 0.64) 100%) !important;
+  border-color: rgba(220, 68, 76, 0.54) !important;
+}
+.board-tile-ally-jade_courtyard {
+  background-image: linear-gradient(155deg, rgba(110, 231, 183, 0.2) 0%, rgba(12, 38, 28, 0.52) 100%) !important;
+  border-color: rgba(110, 231, 183, 0.62) !important;
+  box-shadow: inset 0 0 0 1px rgba(253, 230, 138, 0.24), inset 0 0 16px rgba(16, 185, 129, 0.2);
+}
+.board-tile-enemy-jade_courtyard {
+  background-image: linear-gradient(155deg, rgba(190, 82, 98, 0.2) 0%, rgba(32, 16, 20, 0.54) 100%) !important;
+  border-color: rgba(212, 106, 122, 0.48) !important;
+}
+.board-tile-ally-stormforge_basalt {
+  background-image: linear-gradient(155deg, rgba(96, 165, 250, 0.22) 0%, rgba(14, 24, 48, 0.56) 100%) !important;
+  border-color: rgba(124, 232, 255, 0.64) !important;
+  box-shadow: inset 0 0 0 1px rgba(246, 207, 119, 0.24), inset 0 0 18px rgba(59, 130, 246, 0.24);
+}
+.board-tile-enemy-stormforge_basalt {
+  background-image: linear-gradient(155deg, rgba(168, 72, 96, 0.22) 0%, rgba(28, 12, 26, 0.58) 100%) !important;
+  border-color: rgba(204, 96, 122, 0.5) !important;
+}
 
 /* Champion Pedestal Seal rings wrapped around ally UnitEmblem medallions */
 .pedestal-seal-carved_amber {
-  border: 1.5px solid rgba(216, 162, 74, 0.62);
-  background: radial-gradient(circle, rgba(216, 162, 74, 0.16) 0%, rgba(28, 18, 10, 0.7) 75%);
-  box-shadow: inset 0 0 0 1px rgba(45, 28, 16, 0.8), 0 3px 8px rgba(0, 0, 0, 0.5);
+  border: 1.5px solid rgba(216, 162, 74, 0.68);
+  background: radial-gradient(circle, rgba(216, 162, 74, 0.2) 0%, rgba(28, 18, 10, 0.78) 75%);
+  box-shadow: inset 0 0 0 1px rgba(45, 28, 16, 0.85), 0 4px 10px rgba(0, 0, 0, 0.55);
 }
 
 .pedestal-seal-emerald_ivy {
-  border: 2px solid rgba(82, 229, 176, 0.88);
-  background: radial-gradient(circle, rgba(54, 211, 153, 0.28) 0%, rgba(12, 42, 30, 0.65) 75%);
+  border: 2px solid rgba(82, 229, 176, 0.9);
+  background: radial-gradient(circle, rgba(54, 211, 153, 0.3) 0%, rgba(12, 42, 30, 0.72) 75%);
   box-shadow:
-    0 0 0 2px rgba(22, 86, 62, 0.62),
-    0 0 16px rgba(82, 229, 176, 0.48);
+    0 0 0 2px rgba(22, 86, 62, 0.66),
+    0 0 18px rgba(82, 229, 176, 0.52);
 }
 
 .pedestal-seal-ember_crest {
-  border: 2px solid rgba(255, 141, 77, 0.92);
-  background: radial-gradient(circle, rgba(245, 110, 50, 0.32) 0%, rgba(52, 16, 8, 0.7) 75%);
+  border: 2px solid rgba(255, 141, 77, 0.94);
+  background: radial-gradient(circle, rgba(245, 110, 50, 0.34) 0%, rgba(52, 16, 8, 0.76) 75%);
   box-shadow:
-    0 0 0 2px rgba(110, 32, 16, 0.72),
-    0 0 16px rgba(255, 141, 77, 0.55);
+    0 0 0 2px rgba(110, 32, 16, 0.74),
+    0 0 18px rgba(255, 141, 77, 0.58);
 }
 
 .pedestal-seal-runic_frost {
-  border: 2px solid rgba(124, 232, 255, 0.92);
-  background: radial-gradient(circle, rgba(96, 165, 250, 0.32) 0%, rgba(14, 34, 62, 0.7) 75%);
+  border: 2px solid rgba(124, 232, 255, 0.94);
+  background: radial-gradient(circle, rgba(96, 165, 250, 0.34) 0%, rgba(14, 34, 62, 0.76) 75%);
   box-shadow:
-    0 0 0 2px rgba(24, 62, 108, 0.72),
-    0 0 16px rgba(124, 232, 255, 0.54);
+    0 0 0 2px rgba(24, 62, 108, 0.74),
+    0 0 18px rgba(124, 232, 255, 0.56);
 }
 
 .pedestal-seal-sovereign_crown {
   border: 2px solid rgba(255, 230, 142, 0.98);
-  background: radial-gradient(circle, rgba(245, 199, 88, 0.36) 0%, rgba(54, 35, 10, 0.75) 75%);
+  background: radial-gradient(circle, rgba(245, 199, 88, 0.38) 0%, rgba(54, 35, 10, 0.8) 75%);
   box-shadow:
     0 0 0 2px rgba(72, 46, 14, 0.85),
     0 0 0 4px rgba(245, 199, 88, 0.62),
-    0 0 20px rgba(255, 224, 130, 0.64);
+    0 0 22px rgba(255, 224, 130, 0.68);
+}
+
+.pedestal-seal-abyssal_pearl {
+  border: 2px solid rgba(45, 212, 191, 0.94);
+  background: radial-gradient(circle, rgba(45, 212, 191, 0.32) 0%, rgba(10, 42, 54, 0.8) 75%);
+  box-shadow:
+    0 0 0 2px rgba(14, 116, 144, 0.72),
+    0 0 18px rgba(45, 212, 191, 0.58);
+}
+
+.pedestal-seal-astral_astrolabe {
+  border: 2px solid rgba(192, 132, 252, 0.96);
+  background: radial-gradient(circle, rgba(192, 132, 252, 0.34) 0%, rgba(36, 14, 64, 0.82) 75%);
+  box-shadow:
+    0 0 0 2px rgba(91, 33, 182, 0.75),
+    0 0 20px rgba(192, 132, 252, 0.62);
+}
+
+.pedestal-seal-bloodmoon_sigil {
+  border: 2px solid rgba(248, 113, 113, 0.96);
+  background: radial-gradient(circle, rgba(239, 68, 68, 0.36) 0%, rgba(56, 10, 14, 0.84) 75%);
+  box-shadow:
+    0 0 0 2px rgba(127, 29, 29, 0.8),
+    0 0 20px rgba(248, 113, 113, 0.64);
+}
+
+.pedestal-seal-jade_lotus {
+  border: 2px solid rgba(110, 231, 183, 0.94);
+  background: radial-gradient(circle, rgba(52, 211, 153, 0.32) 0%, rgba(14, 44, 30, 0.8) 75%);
+  box-shadow:
+    0 0 0 2px rgba(180, 83, 9, 0.68),
+    0 0 18px rgba(110, 231, 183, 0.58);
+}
+
+.pedestal-seal-stormforge_arc {
+  border: 2px solid rgba(124, 232, 255, 0.98);
+  background: radial-gradient(circle, rgba(96, 165, 250, 0.38) 0%, rgba(14, 26, 58, 0.84) 75%);
+  box-shadow:
+    0 0 0 2px rgba(234, 179, 8, 0.68),
+    0 0 22px rgba(124, 232, 255, 0.68);
 }
 
 /* Victory Stamp Wax/Crest Slams (compositor-only transforms + opacity) */
@@ -856,6 +1045,39 @@ html[data-simplified-combat="true"] .anim-frost-drift {
     0 0 0 3px rgba(245, 199, 88, 0.5),
     0 12px 36px rgba(0, 0, 0, 0.72),
     0 0 40px rgba(255, 224, 130, 0.62);
+}
+
+.victory-stamp-abyssal_trident {
+  background: radial-gradient(circle at 32% 28%, #99F6E4 0%, #0D9488 54%, #083344 100%);
+  border: 2px solid rgba(153, 246, 228, 0.88);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.64), 0 0 30px rgba(45, 212, 191, 0.48);
+}
+
+.victory-stamp-astral_oracle {
+  background: radial-gradient(circle at 32% 28%, #E9D5FF 0%, #7C3AED 54%, #2E1065 100%);
+  border: 2px solid rgba(233, 213, 255, 0.9);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.68), 0 0 32px rgba(192, 132, 252, 0.52);
+}
+
+.victory-stamp-bloodmoon_eclipse {
+  background: radial-gradient(circle at 32% 28%, #FCA5A5 0%, #B91C1C 52%, #3B0709 100%);
+  border: 2px solid rgba(254, 202, 202, 0.88);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.7), 0 0 34px rgba(248, 113, 113, 0.52);
+}
+
+.victory-stamp-jade_blossom {
+  background: radial-gradient(circle at 32% 28%, #A7F3D0 0%, #059669 54%, #064E3B 100%);
+  border: 2px solid rgba(253, 230, 138, 0.88);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.64), 0 0 30px rgba(110, 231, 183, 0.48);
+}
+
+.victory-stamp-stormforge_thunder {
+  background: radial-gradient(circle at 32% 28%, #BAE6FD 0%, #2563EB 52%, #0F172A 100%);
+  border: 2px solid rgba(253, 224, 71, 0.9);
+  box-shadow:
+    0 0 0 2px rgba(124, 232, 255, 0.45),
+    0 12px 34px rgba(0, 0, 0, 0.72),
+    0 0 36px rgba(124, 232, 255, 0.56);
 }
 
 /* Dynamic Banner Unfurl & Heraldic Flourish Keyframes */
@@ -979,7 +1201,12 @@ html[data-simplified-combat="true"] .anim-frost-drift {
   .anim-ribbon-left,
   .anim-ribbon-right,
   .anim-seal-spin,
-  .anim-seal-sheen {
+  .anim-seal-spin-reverse,
+  .anim-seal-mote-orbit,
+  .anim-seal-halo,
+  .anim-seal-sheen,
+  .anim-sakura-drift,
+  .anim-storm-pulse {
     animation: none !important;
     transform: none !important;
     opacity: 1 !important;

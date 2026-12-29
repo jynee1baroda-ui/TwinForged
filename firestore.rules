@@ -369,11 +369,23 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action: Host or seated guest saves room progress snapshot
+          // Action: Host saves room progress snapshot
           (
-            (existing().hostId == request.auth.uid || existing().guestId == request.auth.uid)
+            existing().hostId == request.auth.uid
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'hostName', 'guestId', 'guestName', 'isAiPartner', 'phase',
+              'round', 'endless', 'teamHp', 'maxTeamHp', 'streak', 'wins',
+              'losses', 'combatSeed', 'aiNames', 'aiWaveLeft', 'aiWaveRight',
+              'prepEndsAt', 'pausedForPartner', 'lockedAllies', 'lockedAugments',
+              'lastResult', 'feed', 'updatedAt'
+            ])
+          )
+          // Action: Seated guest saves room progress without reassigning guestId
+          || (
+            existing().guestId == request.auth.uid
+            && incoming().guestId == existing().guestId
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'hostName', 'guestName', 'isAiPartner', 'phase',
               'round', 'endless', 'teamHp', 'maxTeamHp', 'streak', 'wins',
               'losses', 'combatSeed', 'aiNames', 'aiWaveLeft', 'aiWaveRight',
               'prepEndsAt', 'pausedForPartner', 'lockedAllies', 'lockedAugments',
@@ -537,7 +549,7 @@ service cloud.firestore {
           && incoming().createdAt == request.time
           && exists(/databases/$(database)/documents/sharedBuilds/$(buildId));
         allow update: if false;
-        allow delete: if isValidId(buildId) && isValidId(userId) && isOwner(userId);
+        allow delete: if false;
       }
     }
   }

@@ -44,6 +44,32 @@ interface ServerRoomSnapshot {
   squadAuthor: string | null;
   guestSquadAuthor: string | null;
   isLive2v2?: boolean;
+  hostToken?: string;
+}
+
+const ROOM_TOKENS_KEY = 'twinforge_room_tokens_v1';
+
+function getStoredRoomToken(code: string): string {
+  try {
+    const raw = sessionStorage.getItem(ROOM_TOKENS_KEY);
+    if (!raw) return '';
+    const map = JSON.parse(raw) as Record<string, string>;
+    return typeof map[code] === 'string' ? map[code] : '';
+  } catch {
+    return '';
+  }
+}
+
+function storeRoomToken(code: string, token?: string | null) {
+  if (!token) return;
+  try {
+    const raw = sessionStorage.getItem(ROOM_TOKENS_KEY);
+    const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    map[code] = token;
+    sessionStorage.setItem(ROOM_TOKENS_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage limits
+  }
 }
 
 interface CoopModalProps {
@@ -143,6 +169,7 @@ export const CoopModal: React.FC<CoopModalProps> = ({
         });
         if (!resp.ok) throw new Error('create_failed');
         const created = (await resp.json()) as ServerRoomSnapshot;
+        storeRoomToken(created.code, created.hostToken);
         setServerRoom(created);
         setRole('host');
         setApiStatus('live');
@@ -193,6 +220,7 @@ export const CoopModal: React.FC<CoopModalProps> = ({
         if (!active) return;
         if (!resp.ok) throw new Error('offline');
         const created = (await resp.json()) as ServerRoomSnapshot;
+        storeRoomToken(created.code, created.hostToken);
         setServerRoom(created);
         setRole('host');
         setApiStatus('live');
@@ -309,7 +337,10 @@ export const CoopModal: React.FC<CoopModalProps> = ({
 
       const resp = await fetch(`/api/rooms/${encodeURIComponent(cleaned)}/join`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(getStoredRoomToken(cleaned) ? { 'x-room-token': getStoredRoomToken(cleaned) } : {}),
+        },
         body: JSON.stringify({ guestName: room.hostName }),
       });
       if (!resp.ok) {
@@ -322,7 +353,9 @@ export const CoopModal: React.FC<CoopModalProps> = ({
         guestName: string;
         game: 'crown-hex' | 'banner-clash';
         isLive2v2?: boolean;
+        guestToken?: string;
       };
+      storeRoomToken(data.code, data.guestToken);
       if (onLaunchLiveCoop && data.isLive2v2) {
         sfx.buy();
         onLaunchLiveCoop({
@@ -377,9 +410,13 @@ export const CoopModal: React.FC<CoopModalProps> = ({
         role === 'guest'
           ? `/api/rooms/${encodeURIComponent(room.roomCode)}/guest-squad`
           : `/api/rooms/${encodeURIComponent(room.roomCode)}/squad`;
+      const token = getStoredRoomToken(room.roomCode);
       const resp = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'x-room-token': token } : {}),
+        },
         body: JSON.stringify({ squadCode: exportSquadCode, author: room.hostName }),
       });
       if (!resp.ok) {
@@ -471,8 +508,17 @@ export const CoopModal: React.FC<CoopModalProps> = ({
   const gameLabel = room.game === 'crown-hex' ? 'Crown Hex' : 'Banner Clash';
 
   return (
-    <div className="fixed inset-0 z-50 overlay-scrim flex items-center justify-center p-4">
-      <div className="w-full max-w-xl modal-frame rounded-2xl overflow-hidden anim-toast-in">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Play With a Friend"
+      onClick={onClose}
+      className="fixed inset-0 z-50 overlay-scrim flex items-center justify-center p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-xl modal-frame rounded-2xl overflow-hidden anim-toast-in"
+      >
         {/* Header */}
         <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">

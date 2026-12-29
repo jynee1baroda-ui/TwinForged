@@ -37,6 +37,9 @@ export type NotificationCategory =
   | 'saveConfirm'
   | 'connection';
 
+export type MusicScene = 'hearth' | 'prep' | 'combat' | 'boss';
+export type MusicVibe = 'auto' | MusicScene;
+
 export interface AudioSettings {
   muted: boolean;
   sfxVolume: number; // 0..1
@@ -45,6 +48,7 @@ export interface AudioSettings {
   notifyVolume: number; // 0..1
   captions: boolean;
   notifySounds: boolean;
+  musicVibe?: MusicVibe;
 }
 
 export interface KeybindSettings {
@@ -217,11 +221,12 @@ export const DEFAULT_PREFERENCES: PlayerPreferences = {
   audio: {
     muted: false,
     sfxVolume: 0.75,
-    musicVolume: 0,
-    ambientVolume: 0,
+    musicVolume: 0.34,
+    ambientVolume: 0.24,
     notifyVolume: 0.65,
     captions: false,
     notifySounds: true,
+    musicVibe: 'auto',
   },
   motor: {
     interactionMode: 'click',
@@ -438,11 +443,18 @@ export function normalizePreferences(raw: unknown): PlayerPreferences {
     audio: {
       muted: ra.muted === true,
       sfxVolume: clamp(ra.sfxVolume, 0, 1, 0.75),
-      musicVolume: clamp(ra.musicVolume, 0, 1, 0),
-      ambientVolume: clamp(ra.ambientVolume, 0, 1, 0),
+      musicVolume: clamp(ra.musicVolume, 0, 1, 0.34),
+      ambientVolume: clamp(ra.ambientVolume, 0, 1, 0.24),
       notifyVolume: clamp(ra.notifyVolume, 0, 1, 0.65),
       captions: ra.captions === true,
       notifySounds: ra.notifySounds !== false,
+      musicVibe:
+        ra.musicVibe === 'hearth' ||
+        ra.musicVibe === 'prep' ||
+        ra.musicVibe === 'combat' ||
+        ra.musicVibe === 'boss'
+          ? ra.musicVibe
+          : 'auto',
     },
     motor: {
       interactionMode: rm.interactionMode === 'toggle' ? 'toggle' : 'click',

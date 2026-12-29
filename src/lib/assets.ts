@@ -19,4 +19,10 @@ export const ASSETS = {
   boardEmberHearth: '/src/assets/images/board_ember_hearth_1798433520698.jpg',
   boardFrostRunewood: '/src/assets/images/board_frost_runewood_1798433520414.jpg',
   boardRoyalGilded: '/src/assets/images/board_royal_gilded_1798433520916.jpg',
+  boardStormforgeBasalt: '/src/assets/images/board_stormforge_basalt_1798583601778.jpg',
+  sealAbyssalPearl: '/src/assets/images/seal_abyssal_pearl_1798583601492.jpg',
+  sealAstralAstrolabe: '/src/assets/images/seal_astral_astrolabe_1798583603231.jpg',
+  sealBloodmoonSigil: '/src/assets/images/seal_bloodmoon_sigil_1798583603292.jpg',
+  sealJadeLotus: '/src/assets/images/seal_jade_lotus_1798583602553.jpg',
+  sealStormforgeArc: '/src/assets/images/seal_stormforge_arc_1798583603604.jpg',
 } as const;

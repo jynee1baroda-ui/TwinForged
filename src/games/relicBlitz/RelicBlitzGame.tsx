@@ -45,6 +45,7 @@ import { CombatSnapshot, ItemId, OwnedUnit } from '../crownHex/types';
 
 interface RelicBlitzGameProps {
   onBackToLobby: () => void;
+  onlineDuelChallenge?: { roomCode: string; opponentName: string } | null;
 }
 
 type BlitzPhase = 'SETUP' | 'DRAFT' | 'COMBAT' | 'WAVE_RESULT' | 'FINISH';
@@ -253,13 +254,30 @@ interface RbUndoEntry {
   armoryUsed?: ItemId;
 }
 
-export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby }) => {
+export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({
+  onBackToLobby,
+  onlineDuelChallenge = null,
+}) => {
   const { preferences, recordMatchOutcome, consumeArmoryItem, refundArmoryItem, grantBonusShards, syncAchievements } = usePlayer();
   const equippedCosmetics = preferences.qol.equippedCosmetics;
   const boardTheme = getBoardTheme(equippedCosmetics?.boardTheme);
   const [phase, setPhase] = useState<BlitzPhase>('SETUP');
   const [wave, setWave] = useState(1);
   const [endless, setEndless] = useState(false);
+
+  useEffect(() => {
+    if (phase === 'COMBAT') {
+      sfx.setMusicScene(wave >= 5 ? 'boss' : 'combat');
+    } else if (phase === 'DRAFT' || phase === 'WAVE_RESULT') {
+      sfx.setMusicScene('prep');
+    } else {
+      sfx.setMusicScene('hearth');
+    }
+  }, [phase, wave]);
+
+  useEffect(() => () => {
+    sfx.setMusicScene('hearth');
+  }, []);
   const [lives, setLives] = useState(3);
   const [squad, setSquad] = useState<OwnedUnit[]>(() => makeStarterSquad());
   const [anvil, setAnvil] = useState<ItemId[]>(['blade', 'mail']);
@@ -287,6 +305,7 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
   const [fusesDone, setFusesDone] = useState(0);
   const totalDamageRef = useRef(0);
   const rewardRecordedRef = useRef(false);
+  const transmuteSeqRef = useRef(0);
 
   const enemyWave = useMemo(() => makeEnemyWave(wave), [wave]);
   const traitsA = useMemo(() => getActiveTraitCounts(squad), [squad]);
@@ -346,7 +365,7 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
     flash(`Pulled ${ITEMS[itemId]?.name ?? itemId} onto Live Anvil — click a hero to equip!`);
   };
 
-  const startNewRun = () => {
+  const startNewRun = useCallback(() => {
     sfx.click();
     const initialSquad = makeStarterSquad();
     setWave(1);
@@ -368,8 +387,19 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
     totalDamageRef.current = 0;
     rewardRecordedRef.current = false;
     setPhase('DRAFT');
-    flash('Click two base components on the Anvil to fuse them live!');
-  };
+    flash(
+      onlineDuelChallenge
+        ? `Online Forge Duel vs ${onlineDuelChallenge.opponentName} (${onlineDuelChallenge.roomCode})!`
+        : 'Click two base components on the Anvil to fuse them live!'
+    );
+  }, [flash, onlineDuelChallenge]);
+
+  useEffect(() => {
+    if (onlineDuelChallenge) {
+      startNewRun();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const enterEndlessMode = () => {
     sfx.readyPing();
@@ -435,7 +465,8 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
         !RELIC_ITEMS.includes(clickedId)
       ) {
         const relicPool = RELIC_ITEMS.length > 0 ? RELIC_ITEMS : (['starlight_lance'] as ItemId[]);
-        const forgedRelic = relicPool[(fusesDone + wave + idx + selectedAnvilIdx) % relicPool.length];
+        const seq = transmuteSeqRef.current++;
+        const forgedRelic = relicPool[(wave * 3 + seq) % relicPool.length];
         pushUndo();
         sfx.relic();
         setAnvil((prev) => {
@@ -734,6 +765,9 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
             src={ASSETS.crestRelic}
             alt="Relic Blitz emblem"
             referrerPolicy="no-referrer"
+            onError={(e) => {
+              e.currentTarget.style.opacity = '0';
+            }}
             className="w-9 h-9 rounded-lg object-cover border border-[#F5B742]/45 shrink-0"
           />
           <div>
@@ -744,6 +778,11 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
               Fast 5-Wave Forge &amp; Draft Arena · {fusesDone} Forged
             </div>
           </div>
+          {onlineDuelChallenge && (
+            <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#17283D] border border-[#5BA4F5]/45 text-[10px] font-mono font-semibold text-[#9ED0FF] shrink-0">
+              vs {onlineDuelChallenge.opponentName} · {onlineDuelChallenge.roomCode}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-3 flex-wrap">
@@ -768,6 +807,17 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
             <HelpCircle size={13} />
             Handbook
           </button>
+
+          {phase === 'DRAFT' && (
+            <button
+              onClick={startNewRun}
+              className="px-2.5 py-1.5 rounded-lg bg-[#1C222D] hover:bg-[#252D3B] border border-white/12 text-xs font-medium text-[#F5F1E8] inline-flex items-center gap-1 cursor-pointer"
+              title="Restart Relic Blitz Run"
+            >
+              <RotateCcw size={13} className="text-[#C7D0E4]" />
+              <span className="hidden sm:inline">New</span>
+            </button>
+          )}
 
           {phase === 'COMBAT' && (
             <div className="flex items-center gap-1.5">
@@ -802,11 +852,11 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
         </div>
       </div>
 
-      {/* Inline Feedback Toast */}
+      {/* Floating Feedback Toast (zero layout shift) */}
       {toast && (
         <div
           role="status"
-          className="rounded-xl bg-[#16312E]/90 border border-[#36D399]/45 px-4 py-2 text-xs font-medium text-[#9DF2D1]"
+          className="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-4 py-2 rounded-lg bg-[#16312E]/95 border border-[#36D399]/60 text-xs font-medium text-[#9DF2D1] shadow-xl anim-toast-in whitespace-nowrap"
         >
           {toast}
         </div>
@@ -820,6 +870,9 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
               src={ASSETS.forgeAnvilBanner}
               alt="Glowing blacksmith anvil fusing two runic weapon components"
               referrerPolicy="no-referrer"
+              onError={(e) => {
+                e.currentTarget.style.opacity = '0';
+              }}
               className="w-full h-full object-cover"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[#0D1120] via-[#0D1120]/30 to-transparent" />
@@ -1461,7 +1514,10 @@ export const RelicBlitzGame: React.FC<RelicBlitzGameProps> = ({ onBackToLobby })
                   src={ASSETS.crestRelic}
                   alt="Relic Blitz finish crest"
                   referrerPolicy="no-referrer"
-                  className="w-12 h-12 rounded-2xl mx-auto border border-[#F5B742]/60 object-cover"
+                  onError={(e) => {
+                    e.currentTarget.style.opacity = '0';
+                  }}
+                  className="w-12 h-12 rounded-2xl mx-auto border border-[#F2645D]/60 shadow-[0_0_24px_rgba(242,100,93,0.24)] object-cover"
                 />
               )}
               <div>

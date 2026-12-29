@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { initCombat, stepCombat } from '../src/games/crownHex/combat';
 import {
+  CHAMP_BY_ID,
   CHAMPIONS,
   COMPONENT_ITEMS,
   CRAFTED_ITEMS,
@@ -11,6 +12,7 @@ import {
   findRecipeResult,
   generateAiArmy,
   getActiveTraitCounts,
+  getBossSiegeWave,
 } from '../src/games/crownHex/data';
 import { simulateBannerClash } from '../src/games/bannerClash/combat';
 import { BC_FOODS, BC_UNITS } from '../src/games/bannerClash/data';
@@ -53,6 +55,7 @@ import {
   xpForNextLevel,
 } from '../src/lib/progression';
 import { ACHIEVEMENT_DEFS, AI_ARCHETYPES, STRATEGIC_CHALLENGES } from '../src/lib/packageSystems';
+import { clampMatchRecordForCloud } from '../src/lib/cloudSaves';
 import { isAllowedSlotId } from '../src/lib/storage';
 import { ASSETS } from '../src/lib/assets';
 import {
@@ -194,6 +197,31 @@ assert.ok(['a', 'b', 'draw'].includes(bcRes.winner), 'Banner Clash must yield a 
 
 const emptyDraw = simulateBannerClash([null, null], [null, null]);
 assert.equal(emptyDraw.winner, 'draw', 'Empty Banner Clash boards must draw');
+
+// 6b. Boss Siege waves 1..20 valid unit IDs & simulation, plus Dawn Paladin Lv1 Garlic & Ember Drake snipe-faint
+for (let bsRound = 1; bsRound <= 20; bsRound++) {
+  const waveUnits = getBossSiegeWave(bsRound);
+  assert.ok(waveUnits.length > 0, `Boss Siege wave ${bsRound} must have enemy units`);
+  for (const wu of waveUnits) {
+    assert.ok(CHAMP_BY_ID[wu.defId], `Boss Siege wave ${bsRound} references unknown defId: ${wu.defId}`);
+  }
+  const testInit = initCombat(
+    [{ uid: 'test_tank', defId: 'iron_guard', star: 2, items: ['aegis'], boardPos: { row: 3, col: 2 }, benchSlot: null }],
+    waveUnits,
+    [],
+    [],
+    false
+  );
+  assert.equal(testInit.survivingB, waveUnits.length);
+}
+
+const paladinLv1Team: BcTeamUnit[] = [
+  makeBcUnit('p1_front', 'bc_beetle', 3, 5, 'none'),
+  makeBcUnit('p1_pal', 'bc_paladin', 4, 6, 'none'),
+];
+const paladinRes = simulateBannerClash(paladinLv1Team, [makeBcUnit('e_drk', 'bc_dragon', 7, 7, 'none'), makeBcUnit('e_bee', 'bc_cricket', 1, 1, 'none')]);
+assert.ok(paladinRes.frames.some((f) => f.message.includes('Garlic Armor')), 'Lv1 Dawn Paladin should grant Garlic Armor');
+assert.ok(!paladinRes.frames.some((f) => f.message.includes('Iron Melon')), 'Lv1 Dawn Paladin should not grant Iron Melon');
 
 // 7. Daily Challenge determinism & valid bounds
 const sampleDate = new Date('2026-12-27T12:00:00Z');
@@ -456,10 +484,10 @@ assert.equal(sanitized[0].boardPos?.col, HALF_BOARD_COLS - 1);
 assert.equal(sanitized[0].star, 5);
 
 // 17. Shard Cosmetic Armory Catalog, Ownership & Persistence Integrity
-assert.equal(BOARD_THEMES.length, 9);
-assert.equal(PEDESTAL_SEALS.length, 5);
-assert.equal(VICTORY_STAMPS.length, 5);
-assert.equal(ALL_COSMETICS.length, 19);
+assert.equal(BOARD_THEMES.length, 10);
+assert.equal(PEDESTAL_SEALS.length, 10);
+assert.equal(VICTORY_STAMPS.length, 10);
+assert.equal(ALL_COSMETICS.length, 30);
 const cosmeticIds = new Set(ALL_COSMETICS.map((c) => c.id));
 assert.equal(cosmeticIds.size, ALL_COSMETICS.length, 'Cosmetic IDs must be globally unique');
 assert.equal(STARTER_COSMETIC_IDS.length, 3, 'Expected 1 starter cosmetic per category');
@@ -476,8 +504,13 @@ for (const bt of BOARD_THEMES) {
   assert.ok(bt.ambientKind, `BoardTheme ${bt.id} must specify ambientKind`);
 }
 for (const ps of PEDESTAL_SEALS) {
+  assert.ok(ps.pedestalClass, `PedestalSeal ${ps.id} must specify pedestalClass`);
   assert.ok(ps.sealArtUrl && ps.sealArtUrl.startsWith('/src/assets/'), `PedestalSeal ${ps.id} must specify sealArtUrl`);
   assert.ok(fs.existsSync(path.resolve(process.cwd(), ps.sealArtUrl.slice(1))), `Missing seal art file: ${ps.sealArtUrl}`);
+}
+for (const vs of VICTORY_STAMPS) {
+  assert.ok(vs.stampClass, `VictoryStamp ${vs.id} must specify stampClass`);
+  assert.ok(vs.stampLabel, `VictoryStamp ${vs.id} must specify stampLabel`);
 }
 
 const unlockedWithBogus = normalizeUnlockedCosmetics(['royal_gilded', 'bogus_cosmetic']);
@@ -520,6 +553,38 @@ assert.equal(normPref.qol.equippedCosmetics.pedestalSeal, DEFAULT_EQUIPPED_COSME
 assert.equal(normPref.qol.equippedCosmetics.victoryStamp, 'sunforged_seal');
 const prefProg = normalizeProgression({ preferences: normPref });
 assert.ok(Object.keys(prefProg.preferences).length <= 20, 'Preferences key count exceeds Firestore rules');
+
+// 18. Cloud Match Record Rules Bounds Clamping
+const clampedMatch = clampMatchRecordForCloud(
+  {
+    id: 'bad_rec',
+    game: 'crown-hex',
+    mode: 'solo',
+    date: new Date().toISOString(),
+    result: 'win',
+    placement: 99,
+    roundReached: 999,
+    trophies: -5,
+    remainingHp: 1200,
+    damageDealtTotal: 9_999_999,
+    winnerLabel: 'X'.repeat(64),
+    squadSummary: Array.from({ length: 14 }, (_, idx) => ({
+      name: `Hero ${idx}`,
+      unitId: 'iron_guard',
+      levelOrStar: 2,
+      tier: 1,
+    })),
+  },
+  500_000
+);
+assert.ok(clampedMatch.placement >= 1 && clampedMatch.placement <= 16);
+assert.ok(clampedMatch.roundReached >= 0 && clampedMatch.roundReached <= 200);
+assert.ok(clampedMatch.trophies >= 0 && clampedMatch.trophies <= 50);
+assert.ok(clampedMatch.remainingHp >= 0 && clampedMatch.remainingHp <= 500);
+assert.ok(clampedMatch.damageDealtTotal >= 0 && clampedMatch.damageDealtTotal <= 1_000_000);
+assert.ok(clampedMatch.xpEarned >= 0 && clampedMatch.xpEarned <= 100_000);
+assert.ok(clampedMatch.winnerLabel.length >= 1 && clampedMatch.winnerLabel.length <= 40);
+assert.ok(clampedMatch.squadSummary.length <= 8);
 
 console.log('VERIFICATION_PASSED', {
   doubleBoardSim: sim1,

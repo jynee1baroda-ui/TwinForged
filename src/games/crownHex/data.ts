@@ -373,7 +373,7 @@ export const CHAMPIONS: ChampionDef[] = [
     maxMana: 60,
     startMana: 15,
     abilityName: 'Twin Shot',
-    abilityDesc: 'Fires two piercing arrows at the target for 165% AD each.',
+    abilityDesc: 'Fires two piercing arrows at the target for 130% AD+ each.',
     accent: '#54C28E',
   },
   {
@@ -493,7 +493,7 @@ export const CHAMPIONS: ChampionDef[] = [
     maxMana: 70,
     startMana: 15,
     abilityName: 'Wind Flurry',
-    abilityDesc: 'Grants +65% Attack Speed for 4s and fires a rapid volley.',
+    abilityDesc: 'Grants +55% Attack Speed for 4s and fires a rapid 175% AD+ volley.',
     accent: '#5FC4B0',
   },
   {
@@ -1295,11 +1295,11 @@ export function getBossSiegeWave(round: number): OwnedUnit[] {
   if (endlessDepth > 0) {
     const reinforcements: { defId: string; row: number; col: number; items: ItemId[] }[] = [
       { defId: 'dawn_cleric', row: 0, col: 2, items: ['seraph_chalice'] },
-      { defId: 'eclipse_reaver', row: 2, col: 2, items: ['eclipse_crown', 'lifedrinker'] },
+      { defId: 'night_reaper', row: 2, col: 2, items: ['eclipse_crown', 'lifedrinker'] },
       { defId: 'runic_sentinel', row: 2, col: 3, items: ['immortal_aegis'] },
-      { defId: 'iron_colossus', row: 2, col: 0, items: ['titan_plate'] },
-      { defId: 'tempest_mage', row: 0, col: 1, items: ['chronos_hour'] },
-      { defId: 'dusk_lancer', row: 2, col: 5, items: ['starlight_lance'] },
+      { defId: 'sun_titan', row: 2, col: 0, items: ['titan_plate'] },
+      { defId: 'void_arcanist', row: 0, col: 1, items: ['chronos_hour'] },
+      { defId: 'astral_valiant', row: 2, col: 5, items: ['starlight_lance'] },
     ];
     const extraCount = Math.min(reinforcements.length, Math.ceil(endlessDepth / 2));
     for (let i = 0; i < extraCount; i++) {

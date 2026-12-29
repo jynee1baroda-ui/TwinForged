@@ -244,6 +244,73 @@ const StampArtworkSvg: React.FC<{ stampId: string }> = ({ stampId }) => {
           <circle cx="49" cy="51.2" r="1.8" fill="#5BA4F5" />
         </svg>
       );
+    case 'abyssal_trident':
+      return (
+        <svg viewBox="0 0 80 80" className="w-12 h-12 drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)]" aria-hidden="true">
+          <circle cx="40" cy="40" r="29" fill="none" stroke="#99F6E4" strokeWidth="1.5" strokeDasharray="6 2.5" />
+          <path d="M40 16 L40 60" stroke="#CCFBF1" strokeWidth="2.8" strokeLinecap="round" />
+          <path d="M27 24 L27 36 C27 41 33 43 40 43 C47 43 53 41 53 36 L53 24" fill="none" stroke="#5EEAD4" strokeWidth="2.5" strokeLinecap="round" />
+          <polygon points="40,11 44,21 36,21" fill="#F0FDFA" />
+          <polygon points="27,17 30,26 24,26" fill="#99F6E4" />
+          <polygon points="53,17 56,26 50,26" fill="#99F6E4" />
+        </svg>
+      );
+    case 'astral_oracle':
+      return (
+        <svg viewBox="0 0 80 80" className="w-12 h-12 drop-shadow-[0_2px_5px_rgba(0,0,0,0.75)]" aria-hidden="true">
+          <circle cx="40" cy="40" r="29" fill="none" stroke="#E9D5FF" strokeWidth="1.5" strokeDasharray="2 3" />
+          <path d="M47 21 C34 22 25 32 27 45 C29 55 40 60 51 56 C41 55 35 48 35 39 C35 30 40 24 47 21 Z" fill="#F3E8FF" stroke="#4C1D95" strokeWidth="1.2" />
+          <polygon points="51,26 53,33 60,35 53,37 51,44 49,37 42,35 49,33" fill="#FDE68A" />
+          <circle cx="24" cy="27" r="1.8" fill="#E9D5FF" />
+          <circle cx="56" cy="52" r="1.6" fill="#E9D5FF" />
+        </svg>
+      );
+    case 'bloodmoon_eclipse':
+      return (
+        <svg viewBox="0 0 80 80" className="w-12 h-12 drop-shadow-[0_2px_5px_rgba(0,0,0,0.8)]" aria-hidden="true">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <polygon key={i} points="40,7 43,16 37,16" fill="#FCA5A5" transform={`rotate(${i * 45} 40 40)`} />
+          ))}
+          <circle cx="40" cy="40" r="19" fill="#FEE2E2" stroke="#7F1D1D" strokeWidth="1.5" />
+          <circle cx="44" cy="38" r="14.5" fill="#450A0A" />
+          <circle cx="40" cy="40" r="24" fill="none" stroke="#FECACA" strokeWidth="1.2" strokeDasharray="4 2" />
+        </svg>
+      );
+    case 'jade_blossom':
+      return (
+        <svg viewBox="0 0 80 80" className="w-12 h-12 drop-shadow-[0_2px_4px_rgba(0,0,0,0.68)]" aria-hidden="true">
+          <circle cx="40" cy="40" r="29" fill="none" stroke="#FDE68A" strokeWidth="1.5" strokeDasharray="4 2" />
+          {[0, 60, 120, 180, 240, 300].map((deg) => (
+            <ellipse
+              key={deg}
+              cx="40"
+              cy="24"
+              rx="6.5"
+              ry="13"
+              fill="#D1FAE5"
+              stroke="#065F46"
+              strokeWidth="1.2"
+              transform={`rotate(${deg} 40 40)`}
+            />
+          ))}
+          <circle cx="40" cy="40" r="7" fill="#FDE68A" stroke="#78350F" strokeWidth="1.2" />
+        </svg>
+      );
+    case 'stormforge_thunder':
+      return (
+        <svg viewBox="0 0 80 80" className="w-12 h-12 drop-shadow-[0_2px_5px_rgba(0,0,0,0.75)]" aria-hidden="true">
+          <polygon points="40,10 64,24 64,56 40,70 16,56 16,24" fill="none" stroke="#BAE6FD" strokeWidth="1.6" />
+          <polygon
+            points="44,15 26,43 39,43 34,65 55,35 42,35"
+            fill="#FEF08A"
+            stroke="#1E3A8A"
+            strokeWidth="1.4"
+            strokeLinejoin="round"
+          />
+          <circle cx="21" cy="24" r="2" fill="#7CE8FF" />
+          <circle cx="59" cy="56" r="2" fill="#7CE8FF" />
+        </svg>
+      );
     default:
       // wax_classic
       return (
@@ -302,6 +369,51 @@ function getBannerClothTheme(stampId: string) {
         fringeColor: '#F5C758',
         ribbonBg: '#441B5C',
         ribbonBorder: '#FFE8A3',
+      };
+    case 'abyssal_trident':
+      return {
+        bg: 'linear-gradient(180deg, #0B3A42 0%, #051D24 85%, #020E12 100%)',
+        border: 'rgba(45, 212, 191, 0.78)',
+        rodColor: '#99F6E4',
+        fringeColor: '#2DD4BF',
+        ribbonBg: '#0C4A54',
+        ribbonBorder: '#5EEAD4',
+      };
+    case 'astral_oracle':
+      return {
+        bg: 'linear-gradient(180deg, #29154D 0%, #140929 85%, #090414 100%)',
+        border: 'rgba(192, 132, 252, 0.82)',
+        rodColor: '#E9D5FF',
+        fringeColor: '#C084FC',
+        ribbonBg: '#3B196E',
+        ribbonBorder: '#D8B4FE',
+      };
+    case 'bloodmoon_eclipse':
+      return {
+        bg: 'linear-gradient(180deg, #4D0B12 0%, #220407 85%, #110203 100%)',
+        border: 'rgba(248, 113, 113, 0.82)',
+        rodColor: '#FECACA',
+        fringeColor: '#EF4444',
+        ribbonBg: '#6B0F18',
+        ribbonBorder: '#F87171',
+      };
+    case 'jade_blossom':
+      return {
+        bg: 'linear-gradient(180deg, #0B3D2C 0%, #061E16 85%, #020E0A 100%)',
+        border: 'rgba(253, 230, 138, 0.78)',
+        rodColor: '#FDE68A',
+        fringeColor: '#6EE7B7',
+        ribbonBg: '#0F523B',
+        ribbonBorder: '#FDE68A',
+      };
+    case 'stormforge_thunder':
+      return {
+        bg: 'linear-gradient(180deg, #102652 0%, #081229 85%, #040914 100%)',
+        border: 'rgba(124, 232, 255, 0.85)',
+        rodColor: '#BAE6FD',
+        fringeColor: '#FACC15',
+        ribbonBg: '#17346E',
+        ribbonBorder: '#7CE8FF',
       };
     default:
       // wax_classic
@@ -495,12 +607,14 @@ interface ChampionPedestalProps {
   children: React.ReactNode;
   className?: string;
   showArtBackdrop?: boolean;
+  showOrbiters?: boolean;
 }
 
 /**
  * Handcrafted artsy Hero Pedestal Seal.
  * Renders high-fidelity medallion artwork beneath allied hero units,
- * accented with luminous runic aura orbits and polished beveling.
+ * layered with dual counter-rotating sacred rings, pulsing perimeter halo,
+ * and orbiting luminous aura sparks.
  */
 export const ChampionPedestal: React.FC<ChampionPedestalProps> = ({
   sealId,
@@ -509,6 +623,7 @@ export const ChampionPedestal: React.FC<ChampionPedestalProps> = ({
   children,
   className = '',
   showArtBackdrop = true,
+  showOrbiters = true,
 }) => {
   if (!active) {
     return <>{children}</>;
@@ -519,29 +634,53 @@ export const ChampionPedestal: React.FC<ChampionPedestalProps> = ({
 
   const sizeClasses =
     size === 'sm'
-      ? 'p-[2px]'
+      ? 'p-[3px]'
       : size === 'lg'
-      ? 'p-[5px]'
-      : 'p-[3px]';
+      ? 'p-[7px]'
+      : 'p-[4px]';
+
+  const orbiterDots =
+    size === 'sm'
+      ? [0, 180]
+      : size === 'lg'
+      ? [0, 90, 180, 270]
+      : [0, 120, 240];
+
+  const orbiterSize = size === 'sm' ? 3.5 : size === 'lg' ? 5.5 : 4;
 
   return (
     <div
-      className={`relative inline-flex items-center justify-center rounded-full transition-all group ${sizeClasses} ${
+      className={`relative inline-flex items-center justify-center rounded-full transition-all duration-300 group ${sizeClasses} ${
         seal.pedestalClass ?? 'pedestal-seal-carved_amber'
       } ${className}`}
       title={seal.name}
     >
+      {/* Pulsing Outer Aura Halo */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -inset-[5px] rounded-full anim-seal-halo"
+        style={{
+          background: `radial-gradient(circle, ${seal.primaryColor}3D 0%, ${seal.secondaryColor}1F 56%, transparent 74%)`,
+        }}
+      />
+
       {/* Artsy Medallion Artwork Foundation */}
       {showArtBackdrop && sealArtUrl && (
-        <div className="absolute inset-0 rounded-full overflow-hidden pointer-events-none opacity-45 group-hover:opacity-75 transition-opacity">
+        <div className="absolute inset-0 rounded-full overflow-hidden pointer-events-none opacity-75 group-hover:opacity-95 transition-opacity">
           <img
             src={sealArtUrl}
             alt={seal.name}
             className="w-full h-full object-cover anim-seal-spin"
             referrerPolicy="no-referrer"
             onError={(e) => {
-              // Hide image if failed to preserve clean SVG fallback
               (e.target as HTMLElement).style.display = 'none';
+            }}
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'radial-gradient(circle, rgba(8, 10, 16, 0.22) 25%, rgba(8, 10, 16, 0.62) 100%)',
             }}
           />
         </div>
@@ -552,15 +691,34 @@ export const ChampionPedestal: React.FC<ChampionPedestalProps> = ({
         aria-hidden="true"
         className="pointer-events-none absolute -inset-1 rounded-full anim-seal-sheen"
         style={{
-          boxShadow: `0 0 12px ${seal.primaryColor}55, inset 0 0 6px ${seal.secondaryColor}44`,
+          boxShadow: `0 0 14px ${seal.primaryColor}70, inset 0 0 8px ${seal.secondaryColor}66`,
         }}
       />
+
+      {/* Counter-Rotating Inner Rune Circle */}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 48 48"
+        className="pointer-events-none absolute -inset-[1px] w-[calc(100%+2px)] h-[calc(100%+2px)] anim-seal-spin-reverse opacity-85"
+      >
+        <circle
+          cx="24"
+          cy="24"
+          r="20.5"
+          fill="none"
+          stroke={seal.primaryColor}
+          strokeWidth="0.9"
+          strokeDasharray={seal.id === 'stormforge_arc' || seal.id === 'astral_astrolabe' ? '2 3' : '4 4'}
+        />
+        <circle cx="24" cy="3.5" r="1.1" fill={seal.secondaryColor} />
+        <circle cx="24" cy="44.5" r="1.1" fill={seal.secondaryColor} />
+      </svg>
 
       {/* Ornate Runic Bezel Ring with Rotating Sacred Geometry */}
       <svg
         aria-hidden="true"
         viewBox="0 0 48 48"
-        className="pointer-events-none absolute -inset-[3px] w-[calc(100%+6px)] h-[calc(100%+6px)] anim-seal-spin"
+        className="pointer-events-none absolute -inset-[4px] w-[calc(100%+8px)] h-[calc(100%+8px)] anim-seal-spin"
       >
         {seal.id === 'carved_amber' && (
           <>
@@ -618,7 +776,81 @@ export const ChampionPedestal: React.FC<ChampionPedestalProps> = ({
             <circle cx="24" cy="24" r="19.5" fill="none" stroke="#F5C758" strokeWidth="0.8" opacity="0.8" />
           </>
         )}
+        {seal.id === 'abyssal_pearl' && (
+          <>
+            <circle cx="24" cy="24" r="22" fill="none" stroke="#2DD4BF" strokeWidth="1.4" strokeDasharray="6 3" />
+            <circle cx="24" cy="2" r="2" fill="#CCFBF1" />
+            <circle cx="46" cy="24" r="2" fill="#5EEAD4" />
+            <circle cx="24" cy="46" r="2" fill="#CCFBF1" />
+            <circle cx="2" cy="24" r="2" fill="#5EEAD4" />
+          </>
+        )}
+        {seal.id === 'astral_astrolabe' && (
+          <>
+            <circle cx="24" cy="24" r="22" fill="none" stroke="#C084FC" strokeWidth="1.4" strokeDasharray="3 2" />
+            <polygon points="24,1 26,5 22,5" fill="#FDE68A" />
+            <polygon points="24,47 26,43 22,43" fill="#FDE68A" />
+            <polygon points="1,24 5,26 5,22" fill="#E9D5FF" />
+            <polygon points="47,24 43,26 43,22" fill="#E9D5FF" />
+          </>
+        )}
+        {seal.id === 'bloodmoon_sigil' && (
+          <>
+            <circle cx="24" cy="24" r="22" fill="none" stroke="#F87171" strokeWidth="1.5" strokeDasharray="4 2" />
+            {[0, 60, 120, 180, 240, 300].map((deg) => (
+              <polygon key={deg} points="24,0.8 26.2,5.5 21.8,5.5" fill="#FCA5A5" transform={`rotate(${deg} 24 24)`} />
+            ))}
+          </>
+        )}
+        {seal.id === 'jade_lotus' && (
+          <>
+            <circle cx="24" cy="24" r="22" fill="none" stroke="#6EE7B7" strokeWidth="1.4" strokeDasharray="5 2.5" />
+            {[0, 90, 180, 270].map((deg) => (
+              <ellipse key={deg} cx="24" cy="3" rx="2.4" ry="1.5" fill="#FDE68A" transform={`rotate(${deg} 24 24)`} />
+            ))}
+          </>
+        )}
+        {seal.id === 'stormforge_arc' && (
+          <>
+            <polygon
+              points="24,1.5 39.5,8.5 46.5,24 39.5,39.5 24,46.5 8.5,39.5 1.5,24 8.5,8.5"
+              fill="none"
+              stroke="#7CE8FF"
+              strokeWidth="1.5"
+            />
+            <circle cx="24" cy="1.8" r="1.9" fill="#FEF08A" />
+            <circle cx="46.2" cy="24" r="1.9" fill="#7CE8FF" />
+            <circle cx="24" cy="46.2" r="1.9" fill="#FEF08A" />
+            <circle cx="1.8" cy="24" r="1.9" fill="#7CE8FF" />
+          </>
+        )}
       </svg>
+
+      {/* Orbiting Luminous Energy Motes / Sparks */}
+      {showOrbiters && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -inset-[5px] rounded-full anim-seal-mote-orbit"
+        >
+          {orbiterDots.map((deg) => (
+            <span
+              key={deg}
+              className="absolute inset-0"
+              style={{ transform: `rotate(${deg}deg)` }}
+            >
+              <span
+                className="absolute left-1/2 -top-[1px] -translate-x-1/2 rounded-full"
+                style={{
+                  width: orbiterSize,
+                  height: orbiterSize,
+                  backgroundColor: deg % 180 === 0 ? seal.primaryColor : '#FFF7E0',
+                  boxShadow: `0 0 ${orbiterSize * 2.4}px ${seal.primaryColor}`,
+                }}
+              />
+            </span>
+          ))}
+        </span>
+      )}
 
       {/* Hero Unit Token Elevated in Center */}
       <div className="relative z-10 flex items-center justify-center drop-shadow-[0_4px_8px_rgba(0,0,0,0.85)]">

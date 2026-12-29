@@ -31,9 +31,17 @@ interface ShardArmoryPanelProps {
   onReturnToLobby?: () => void;
 }
 
+const SHOWCASE_HEROES: { id: 'bastion_paladin' | 'iron_guard' | 'oak_archer' | 'ember_witch'; label: string }[] = [
+  { id: 'bastion_paladin', label: 'Paladin' },
+  { id: 'iron_guard', label: 'Guard' },
+  { id: 'oak_archer', label: 'Archer' },
+  { id: 'ember_witch', label: 'Pyromancer' },
+];
+
 export const ShardArmoryPanel: React.FC<ShardArmoryPanelProps> = ({ onReturnToLobby }) => {
   const { progression, preferences, unlockCosmetic, equipCosmetic } = usePlayer();
   const [catFilter, setCatFilter] = useState<'all' | CosmeticCategory>('all');
+  const [showcaseHeroId, setShowcaseHeroId] = useState<'bastion_paladin' | 'iron_guard' | 'oak_archer' | 'ember_witch'>('bastion_paladin');
   const [previewOverride, setPreviewOverride] = useState<{
     boardTheme?: string;
     pedestalSeal?: string;
@@ -157,6 +165,9 @@ export const ShardArmoryPanel: React.FC<ShardArmoryPanelProps> = ({ onReturnToLo
             src={ASSETS.crestTwinforge}
             alt="Twinforge Armory emblem"
             referrerPolicy="no-referrer"
+            onError={(e) => {
+              e.currentTarget.style.opacity = '0';
+            }}
             className="w-9 h-9 rounded-lg object-cover border border-[#F5B742]/45 shrink-0"
           />
           <div>
@@ -271,17 +282,17 @@ export const ShardArmoryPanel: React.FC<ShardArmoryPanelProps> = ({ onReturnToLo
                   className={`h-15 rounded-xl border border-[#34A87F]/45 bg-[#141E26]/65 backdrop-blur-[1px] flex items-center justify-center ${activeBoard.allyTileClass}`}
                 >
                   {idx === 0 && (
-                    <ChampionPedestal sealId={activeSeal.id}>
+                    <ChampionPedestal sealId={activeSeal.id} size="md">
                       <UnitEmblem id="iron_guard" accent="#36D399" size={30} />
                     </ChampionPedestal>
                   )}
                   {idx === 1 && (
-                    <ChampionPedestal sealId={activeSeal.id}>
-                      <UnitEmblem id="bastion_paladin" accent="#5BA4F5" size={32} />
+                    <ChampionPedestal sealId={activeSeal.id} size="md">
+                      <UnitEmblem id={showcaseHeroId} accent={activeSeal.primaryColor} size={32} />
                     </ChampionPedestal>
                   )}
                   {idx === 2 && (
-                    <ChampionPedestal sealId={activeSeal.id}>
+                    <ChampionPedestal sealId={activeSeal.id} size="md">
                       <UnitEmblem id="oak_archer" accent="#F5C758" size={30} />
                     </ChampionPedestal>
                   )}
@@ -366,25 +377,48 @@ export const ShardArmoryPanel: React.FC<ShardArmoryPanelProps> = ({ onReturnToLo
         </div>
       )}
 
-      {/* Category Filter Tabs */}
-      <div className="flex flex-wrap items-center gap-2">
-        {CATEGORY_TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => {
-              sfx.parchment();
-              setCatFilter(t.id);
-            }}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border whitespace-nowrap cursor-pointer transition-colors ${
-              catFilter === t.id
-                ? 'bg-[#F5C758] text-[#140E08] border-[#F5C758]'
-                : 'bg-[#141A2E] border-white/12 text-[#C5CEE3] hover:text-[#FFF4DC]'
-            }`}
-          >
-            {t.label} ({t.count})
-          </button>
-        ))}
+      {/* Category Filter Tabs & Hero Seal Model Selector */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          {CATEGORY_TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => {
+                sfx.parchment();
+                setCatFilter(t.id);
+              }}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border whitespace-nowrap cursor-pointer transition-colors ${
+                catFilter === t.id
+                  ? 'bg-[#F5C758] text-[#140E08] border-[#F5C758]'
+                  : 'bg-[#141A2E] border-white/12 text-[#C5CEE3] hover:text-[#FFF4DC]'
+              }`}
+            >
+              {t.label} ({t.count})
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-1.5 text-[11px] text-[#B8A78D]">
+          <span className="font-mono uppercase tracking-wider text-[10px]">Seal Model:</span>
+          {SHOWCASE_HEROES.map((hero) => (
+            <button
+              key={hero.id}
+              type="button"
+              onClick={() => {
+                sfx.click();
+                setShowcaseHeroId(hero.id);
+              }}
+              className={`px-2 py-1 rounded-lg border text-[11px] font-medium cursor-pointer transition-colors ${
+                showcaseHeroId === hero.id
+                  ? 'bg-[#26324F] border-[#7CE8FF]/70 text-[#FFF4DC]'
+                  : 'bg-[#111524] border-white/10 text-[#9BA8C7] hover:text-[#FFF4DC]'
+              }`}
+            >
+              {hero.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Cosmetic Cards Grid */}
@@ -456,6 +490,9 @@ export const ShardArmoryPanel: React.FC<ShardArmoryPanelProps> = ({ onReturnToLo
                         src={item.boardBgUrl ?? ASSETS.crownHexArenaBg}
                         alt={`${item.name} board texture`}
                         referrerPolicy="no-referrer"
+                        onError={(e) => {
+                          e.currentTarget.style.opacity = '0';
+                        }}
                         className="absolute inset-0 w-full h-full object-cover opacity-90"
                       />
                       <div className="absolute inset-0 bg-black/22" />
@@ -469,26 +506,43 @@ export const ShardArmoryPanel: React.FC<ShardArmoryPanelProps> = ({ onReturnToLo
                     </div>
                   )}
                   {item.category === 'pedestalSeal' && (
-                    <div className="relative w-full h-[106px] flex items-center justify-center">
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 opacity-35"
-                        style={{
-                          background: `radial-gradient(circle at 50% 52%, ${item.primaryColor}4D 0%, transparent 64%)`,
-                        }}
-                      />
-                      <div className="relative z-10 flex items-center gap-4">
-                        <ChampionPedestal sealId={item.id}>
-                          <UnitEmblem id="bastion_paladin" accent={item.primaryColor} size={38} />
+                    <div className="relative w-full h-[122px] flex items-center justify-center overflow-hidden group/seal">
+                      {item.sealArtUrl && (
+                        <>
+                          <img
+                            src={item.sealArtUrl}
+                            alt={`${item.name} medallion texture`}
+                            referrerPolicy="no-referrer"
+                            onError={(e) => {
+                              e.currentTarget.style.opacity = '0';
+                            }}
+                            className="absolute inset-0 w-full h-full object-cover opacity-45 scale-110 group-hover/seal:scale-120 group-hover/seal:opacity-65 transition-all duration-500"
+                          />
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-0"
+                            style={{
+                              background: `radial-gradient(circle at 50% 50%, ${item.primaryColor}33 0%, rgba(11, 14, 24, 0.84) 78%)`,
+                            }}
+                          />
+                        </>
+                      )}
+                      <div className="relative z-10 flex items-center gap-6">
+                        <ChampionPedestal sealId={item.id} size="lg">
+                          <UnitEmblem id={showcaseHeroId} accent={item.primaryColor} size={40} />
                         </ChampionPedestal>
-                        <ChampionPedestal sealId={item.id}>
-                          <UnitEmblem id="oak_archer" accent={item.secondaryColor} size={32} />
+                        <ChampionPedestal sealId={item.id} size="md">
+                          <UnitEmblem
+                            id={showcaseHeroId === 'oak_archer' ? 'bastion_paladin' : 'oak_archer'}
+                            accent={item.secondaryColor}
+                            size={30}
+                          />
                         </ChampionPedestal>
                       </div>
                     </div>
                   )}
                   {item.category === 'victoryStamp' && (
-                    <div className="relative w-full h-[106px] flex items-center justify-center overflow-hidden">
+                    <div className="relative w-full h-[122px] flex items-center justify-center overflow-hidden">
                       <div
                         aria-hidden="true"
                         className="pointer-events-none absolute inset-0 opacity-30"
@@ -496,13 +550,18 @@ export const ShardArmoryPanel: React.FC<ShardArmoryPanelProps> = ({ onReturnToLo
                           background: `radial-gradient(circle at 50% 45%, ${item.primaryColor}50 0%, transparent 65%)`,
                         }}
                       />
-                      <div className="scale-[0.78] origin-center">
-                        <VictoryStampBanner stampId={item.id} size="md" />
+                      <div className="scale-[0.76] origin-center">
+                        <VictoryStampBanner stampId={item.id} size="md" showParticles={false} />
                       </div>
                     </div>
                   )}
                 </div>
 
+                {item.effectTag && (
+                  <div className="text-[11px] font-mono text-[#E7D8BE]/90 truncate" title={item.effectTag}>
+                    {item.effectTag}
+                  </div>
+                )}
                 <p className="text-xs text-[#B8A78D] leading-snug">{item.description}</p>
               </div>
 

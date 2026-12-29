@@ -7,6 +7,7 @@ import {
   Flame,
   Hammer,
   LogIn,
+  Music,
   Shield,
   Swords,
   Trophy,
@@ -24,6 +25,7 @@ import {
 } from '../lib/dailyChallenge';
 import { ACHIEVEMENT_DEFS, AI_ARCHETYPES } from '../lib/packageSystems';
 import { LEVEL_MILESTONES, QUESTS } from '../lib/progression';
+import { APP_VERSION } from '../lib/releaseInfo';
 import { OakenCornerRivets, OakenDivider, OakenEmbers, OakenHearthGlow } from './OakenAtmosphere';
 
 export type StartArenaId = 'crown-hex' | 'banner-clash' | 'relic-blitz';
@@ -35,8 +37,10 @@ interface StartScreenProps {
   inviteRoomCode: string | null;
   muted: boolean;
   hearthOn: boolean;
+  musicOn: boolean;
   onToggleMute: () => void;
   onToggleHearth: () => void;
+  onToggleMusic: () => void;
   onEnterLogin: () => void;
   onOpenLobby: () => void;
   onSelectArena: (arena: StartArenaId) => void;
@@ -100,8 +104,10 @@ export const StartScreen: React.FC<StartScreenProps> = ({
   inviteRoomCode,
   muted,
   hearthOn,
+  musicOn,
   onToggleMute,
   onToggleHearth,
+  onToggleMusic,
   onEnterLogin,
   onOpenLobby,
   onSelectArena,
@@ -130,6 +136,9 @@ export const StartScreen: React.FC<StartScreenProps> = ({
           src={ASSETS.startHearthBg}
           alt=""
           referrerPolicy="no-referrer"
+          onError={(e) => {
+            e.currentTarget.style.opacity = '0';
+          }}
           className="w-full h-full object-cover object-center opacity-[0.84] scale-[1.02]"
         />
         <div className="absolute inset-0 bg-gradient-to-b from-[#0E0906]/82 via-[#120B07]/42 to-[#0C0806]/96" />
@@ -176,6 +185,20 @@ export const StartScreen: React.FC<StartScreenProps> = ({
         <div className="flex items-center gap-2">
           <button
             type="button"
+            onClick={onToggleMusic}
+            aria-label={musicOn ? 'Disable Tavern Soundtrack' : 'Enable Tavern Soundtrack'}
+            title={musicOn ? 'Disable Tavern Soundtrack' : 'Enable Tavern Soundtrack'}
+            aria-pressed={musicOn}
+            className={`p-2.5 rounded-xl border transition-all cursor-pointer backdrop-blur-sm ${
+              musicOn
+                ? 'bg-[#3D2816]/90 border-[#F5C758]/70 text-[#FFE299] shadow-[0_0_16px_rgba(245,183,66,0.28)]'
+                : 'bg-[#1B120C]/82 border-[#E7B04B]/26 hover:border-[#F5C758]/60 text-[#C4B49A]'
+            }`}
+          >
+            <Music size={15} />
+          </button>
+          <button
+            type="button"
             onClick={onToggleHearth}
             aria-label={hearthOn ? 'Disable Hearth Ambience' : 'Enable Oaken Hearth Ambience'}
             title={hearthOn ? 'Disable Hearth Ambience' : 'Enable Oaken Hearth Ambience'}
@@ -208,6 +231,9 @@ export const StartScreen: React.FC<StartScreenProps> = ({
             src={ASSETS.crestTwinforge}
             alt="Twinforge Arena handcrafted brass seal crest"
             referrerPolicy="no-referrer"
+            onError={(e) => {
+              e.currentTarget.style.opacity = '0';
+            }}
             className="w-22 h-22 sm:w-24 sm:h-24 rounded-3xl object-cover oaken-rune-ring anim-rune-pulse"
           />
 
@@ -299,6 +325,9 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                     src={arena.image}
                     alt={arena.alt}
                     referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      e.currentTarget.style.opacity = '0';
+                    }}
                     className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.07]"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#160F0A] via-[#160F0A]/35 to-transparent" />
@@ -406,7 +435,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
             <span>Fuse 2 components to forge Vault Relics</span>
           </div>
           <span className="text-[11px] text-[#A9977D]">
-            Google sign-in syncs saves, titles &amp; 2v2 co-op across devices.
+            <span className="font-mono text-[#D6C5A7]">v{APP_VERSION}</span> · Google sign-in syncs saves, titles &amp; 2v2 co-op across devices.
           </span>
         </div>
       </footer>
