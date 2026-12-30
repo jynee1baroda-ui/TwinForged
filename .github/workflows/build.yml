@@ -5,8 +5,7 @@ on:
     branches: [ main, master ]
   pull_request:
     branches: [ main, master ]
-  release:
-    types: [ created ]
+  workflow_dispatch:
 
 jobs:
   build:
@@ -24,11 +23,42 @@ jobs:
       - name: Install Dependencies
         run: npm install --legacy-peer-deps
 
-      - name: Build and Package Windows Installer
-        run: npm run electron:build -- --publish never
+      - name: Prepare Electron Entry Configuration
+        shell: bash
+        run: |
+          node -e "
+            const fs = require('fs');
+            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+            pkg.main = 'electron-main.cjs';
+            if (!pkg.version || pkg.version === '0.0.0') pkg.version = '1.2.0';
+            fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2));
+            console.log('[CI] package.json main is set to:', pkg.main);
 
-      - name: Upload Release Artifact
+            if (fs.existsSync('electron-builder.json')) {
+              const eb = JSON.parse(fs.readFileSync('electron-builder.json', 'utf8'));
+              eb.extraMetadata = Object.assign(eb.extraMetadata || {}, { main: 'electron-main.cjs' });
+              eb.files = ['dist/**/*', 'electron-main.cjs', 'preload.cjs', 'index.js', 'package.json'];
+              fs.writeFileSync('electron-builder.json', JSON.stringify(eb, null, 2));
+              console.log('[CI] electron-builder.json configured');
+            }
+          "
+          if [ ! -f index.js ]; then
+            echo "require('./electron-main.cjs');" > index.js
+          fi
+          if [ ! -f preload.cjs ]; then
+            echo "const { contextBridge, ipcRenderer } = require('electron'); contextBridge.exposeInMainWorld('electronAPI', { getVersion: () => '1.2.0', isDesktop: true });" > preload.cjs
+          fi
+
+      - name: Build Web Application and Server
+        run: npm run build
+
+      - name: Package Windows Desktop Installer
+        run: npx electron-builder --win --x64 -c.extraMetadata.main=electron-main.cjs --publish never
+
+      - name: Upload Windows Installer Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Twinforge-Windows-Installer
-          path: release/*.exe
+          path: |
+            release/*.exe
+            release/*.blockmap
