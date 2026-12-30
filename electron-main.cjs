@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const http = require('http');
 
 let mainWindow = null;
@@ -10,8 +11,9 @@ async function startLocalServer() {
   try {
     process.env.NODE_ENV = 'production';
     process.env.PORT = String(PORT);
-    // Import compiled server bundle
-    const serverModule = await import(path.join(__dirname, 'dist', 'server.js'));
+    const serverPath = path.resolve(__dirname, 'dist', 'server.js');
+    const serverUrl = pathToFileURL(serverPath).href;
+    const serverModule = await import(serverUrl);
     if (serverModule && typeof serverModule.default === 'function') {
       serverModule.default();
     }
