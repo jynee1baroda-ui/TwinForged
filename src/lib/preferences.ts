@@ -236,7 +236,7 @@ export const DEFAULT_PREFERENCES: PlayerPreferences = {
   },
   cognitive: {
     beginnerMode: true,
-    simplifiedUi: true,
+    simplifiedUi: false,
     reducedClutter: false,
   },
   notifications: {
@@ -476,7 +476,7 @@ export function normalizePreferences(raw: unknown): PlayerPreferences {
     },
     cognitive: {
       beginnerMode: rc.beginnerMode !== false,
-      simplifiedUi: rc.simplifiedUi !== false,
+      simplifiedUi: rc.simplifiedUi === true,
       reducedClutter: rc.reducedClutter === true,
     },
     notifications: {

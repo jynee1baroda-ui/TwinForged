@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import {
   PedestalSealId,
   VictoryStampId,
@@ -172,12 +172,14 @@ export const VictoryParticlesCanvas: React.FC<{
 };
 
 const StampArtworkSvg: React.FC<{ stampId: string }> = ({ stampId }) => {
+  const uid = useId().replace(/:/g, '');
+  const sunGoldId = `sunGold_${uid}`;
   switch (stampId) {
     case 'sunforged_seal':
       return (
         <svg viewBox="0 0 80 80" className="w-12 h-12 drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]" aria-hidden="true">
           <defs>
-            <linearGradient id="sunGold" x1="0" y1="0" x2="1" y2="1">
+            <linearGradient id={sunGoldId} x1="0" y1="0" x2="1" y2="1">
               <stop offset="0%" stopColor="#FFF8DF" />
               <stop offset="55%" stopColor="#F6CF77" />
               <stop offset="100%" stopColor="#B87318" />
@@ -187,13 +189,13 @@ const StampArtworkSvg: React.FC<{ stampId: string }> = ({ stampId }) => {
             <polygon
               key={i}
               points="40,4 43,15 37,15"
-              fill="url(#sunGold)"
+              fill={`url(#${sunGoldId})`}
               transform={`rotate(${i * 30} 40 40)`}
             />
           ))}
           <circle cx="40" cy="40" r="21" fill="none" stroke="#FFF4D0" strokeWidth="1.8" strokeDasharray="3 2" />
-          <path d="M29 29 L51 29 L48 37 L32 37 Z" fill="url(#sunGold)" stroke="#4A2804" strokeWidth="1.2" />
-          <rect x="37" y="37" width="6" height="17" rx="1.5" fill="url(#sunGold)" stroke="#4A2804" strokeWidth="1.2" />
+          <path d="M29 29 L51 29 L48 37 L32 37 Z" fill={`url(#${sunGoldId})`} stroke="#4A2804" strokeWidth="1.2" />
+          <rect x="37" y="37" width="6" height="17" rx="1.5" fill={`url(#${sunGoldId})`} stroke="#4A2804" strokeWidth="1.2" />
           <circle cx="40" cy="24" r="3" fill="#FFFDF2" />
         </svg>
       );

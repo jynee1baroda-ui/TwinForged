@@ -83,9 +83,13 @@ export const BoardThemeBackdrop: React.FC<BoardThemeBackdropProps> = ({
   return (
     <>
       <img
+        key={bgUrl}
         src={bgUrl}
         alt={isCustomTheme ? `${theme.name} tabletop board surface` : defaultAlt}
         referrerPolicy="no-referrer"
+        onLoad={(e) => {
+          e.currentTarget.style.opacity = '';
+        }}
         onError={(e) => {
           e.currentTarget.style.opacity = '0';
         }}

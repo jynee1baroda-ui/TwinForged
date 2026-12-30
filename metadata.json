@@ -2,5 +2,7 @@
   "name": "Twinforge Arena",
   "description": "Tactical auto-battler arena featuring Crown Hex, Banner Clash, Relic Blitz, and real-time 2v2 double-board co-op against AI waves with persistent cloud saves.",
   "requestFramePermissions": [],
-  "majorCapabilities": []
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

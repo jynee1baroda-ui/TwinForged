@@ -737,10 +737,21 @@ export class ErrorOverlay extends HTMLElement {}
         ? __dirname
         : path.resolve(__dirname, 'dist');
     const indexHtml = path.resolve(distDir, 'index.html');
+    const isAllowedSrcAsset = (pathname: string) =>
+      /^\/src\/assets\/[a-zA-Z0-9_./-]+\.(jpg|jpeg|png|webp|svg|gif|ico|woff2?)$/i.test(pathname) &&
+      !pathname.includes('..');
+    const isAllowedManifest = (pathname: string) =>
+      pathname === '/manifest.json' || pathname === '/manifest.webmanifest';
+    const isMissingStaticFileRequest = (pathname: string) =>
+      /\.(js|mjs|css|jpg|jpeg|png|webp|svg|gif|ico|woff2?|json|map)$/i.test(pathname) ||
+      /^\/(assets|src\/assets)(\/|$)/i.test(pathname);
     const isBlockedStaticPath = (pathname: string) =>
       /(^|\/)\./.test(pathname) ||
-      /\.(ts|tsx|map|rules|md|lock|json)$/i.test(pathname) ||
-      /^\/(server|scripts|src)(\/|$)/i.test(pathname);
+      pathname.includes('..') ||
+      pathname.includes('\0') ||
+      /^\/(server(\.js)?|scripts)(\/|$)/i.test(pathname) ||
+      (/^\/src(\/|$)/i.test(pathname) && !isAllowedSrcAsset(pathname)) ||
+      (/\.(ts|tsx|map|rules|md|lock|json|env|ya?ml|bak|sql)$/i.test(pathname) && !isAllowedManifest(pathname));
     app.use((req: Request, res: Response, next: NextFunction) => {
       if (isBlockedStaticPath(req.path)) {
         res.status(404).send('Not found.');
@@ -748,7 +759,20 @@ export class ErrorOverlay extends HTMLElement {}
       }
       next();
     });
-    app.use(express.static(distDir, { dotfiles: 'ignore' }));
+    app.use(
+      express.static(distDir, {
+        dotfiles: 'ignore',
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          } else if (filePath.includes(`${path.sep}assets${path.sep}`) && !filePath.includes(`${path.sep}src${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else {
+            res.setHeader('Cache-Control', 'public, max-age=86400');
+          }
+        },
+      })
+    );
     app.get('*', (req: Request, res: Response) => {
       let decodedPath = req.path;
       try {
@@ -757,7 +781,7 @@ export class ErrorOverlay extends HTMLElement {}
         res.status(400).send('Invalid request path.');
         return;
       }
-      if (decodedPath.includes('\0') || isBlockedStaticPath(decodedPath)) {
+      if (isBlockedStaticPath(decodedPath)) {
         res.status(404).send('Not found.');
         return;
       }
@@ -766,6 +790,11 @@ export class ErrorOverlay extends HTMLElement {}
         res.sendFile(requested);
         return;
       }
+      if (isMissingStaticFileRequest(decodedPath)) {
+        res.status(404).send('Not found.');
+        return;
+      }
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(indexHtml);
     });
   }
