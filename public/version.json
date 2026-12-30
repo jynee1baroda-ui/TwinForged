@@ -1,0 +1,18 @@
+{
+  "version": "1.2.0",
+  "buildNumber": 120,
+  "channel": "stable",
+  "releaseDate": "2026-12-29",
+  "minClientVersion": "1.0.0",
+  "changelog": [
+    "Final Alpha Playtest & Windows Desktop Launcher Edition",
+    "Added integrated PC Launcher, Installation Directory Selector, and File Integrity Verification",
+    "Enhanced Shard Armory, Pedestal Seals, and Oaken Hand-Carved Board Themes",
+    "Polished Crown Hex, Banner Clash, and Relic Blitz balance with cloud save isolation"
+  ],
+  "downloadUrl": "https://github.com/twinforge/twinforge-arena/releases/download/v1.2.0/TwinforgeArena-Setup-1.2.0.exe",
+  "filesChecksums": {
+    "dist/index.html": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "dist/server.js": "a5d89f812e9b34c71289134a7812bc8912409182390184b2389012849012849a"
+  }
+}

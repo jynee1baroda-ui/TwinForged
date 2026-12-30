@@ -332,6 +332,24 @@ async function startServer() {
     });
   });
 
+  app.get('/api/version', readLimiter, (_req: Request, res: Response) => {
+    try {
+      const versionPath = path.resolve(isProduction ? __dirname : process.cwd(), 'public', 'version.json');
+      if (fs.existsSync(versionPath)) {
+        const raw = fs.readFileSync(versionPath, 'utf8');
+        res.type('application/json').send(raw);
+        return;
+      }
+    } catch {}
+    res.json({
+      version: '1.2.0',
+      buildNumber: 120,
+      channel: 'stable',
+      releaseDate: '2026-12-29',
+      changelog: ['Twinforge Arena Desktop Launcher & Distribution System'],
+    });
+  });
+
   app.post('/api/rooms', createRoomLimiter, (req: Request, res: Response) => {
     pruneRooms();
     const gameRaw = req.body.game;

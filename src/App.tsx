@@ -11,8 +11,10 @@ import {
   Search,
   Volume2,
   VolumeX,
+  Monitor,
 } from 'lucide-react';
 import { AccountModal } from './components/AccountModal';
+import { DesktopLauncherModal } from './components/DesktopLauncherModal';
 import { AuthGateScreen } from './components/AuthGateScreen';
 import { CaptionOverlay } from './components/CaptionOverlay';
 import { CoopModal } from './components/CoopModal';
@@ -126,6 +128,7 @@ export default function App() {
   const [showSafetyModal, setShowSafetyModal] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showSearchModal, setShowSearchModal] = useState(false);
+  const [showDesktopLauncherModal, setShowDesktopLauncherModal] = useState(false);
   const [accountModalTab, setAccountModalTab] = useState<'account' | 'backups' | 'access' | null>(null);
   const [supportModalTab, setSupportModalTab] = useState<'changelog' | 'report' | 'diagnostics' | null>(null);
   const [progTab, setProgTab] = useState<'overview' | 'quests' | 'challenges' | 'collection' | 'forge' | 'armory' | 'workshop'>('overview');
@@ -610,6 +613,15 @@ export default function App() {
               <span className="hidden md:inline">Guide</span>
             </button>
             <button
+              onClick={() => { sfx.click(); setShowDesktopLauncherModal(true); }}
+              className="px-2.5 py-1.5 rounded-lg bg-[#1D160C] hover:bg-[#2A2012] border border-[#E7B04B]/50 text-xs font-medium text-[#F5C758] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors shadow-sm"
+              title="Windows PC Game Hub & Launcher"
+              aria-label="Open Windows PC Game Hub"
+            >
+              <Monitor size={13} className="text-[#F5C758]" />
+              <span className="hidden md:inline">PC App</span>
+            </button>
+            <button
               onClick={() => { sfx.click(); setAccountModalTab('access'); }}
               className="p-2 rounded-lg bg-[#161B25]/90 border border-white/10 hover:border-[#5BA4F5]/55 text-xs font-medium text-[#F5F1E8] inline-flex items-center justify-center shrink-0 cursor-pointer transition-colors"
               title="Accessibility & Display Comfort"
@@ -937,6 +949,14 @@ export default function App() {
         <ReleaseSupportModal
           initialTab={supportModalTab}
           onClose={() => setSupportModalTab(null)}
+        />
+      )}
+
+      {showDesktopLauncherModal && (
+        <DesktopLauncherModal
+          isOpen={showDesktopLauncherModal}
+          onClose={() => setShowDesktopLauncherModal(false)}
+          sfx={sfx}
         />
       )}
     </div>

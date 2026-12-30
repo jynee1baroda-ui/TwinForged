@@ -1,0 +1,37 @@
+{
+  "appId": "com.twinforge.arena",
+  "productName": "Twinforge Arena",
+  "copyright": "Copyright © 2026 Twinforge Studios",
+  "directories": {
+    "output": "release",
+    "buildResources": "public"
+  },
+  "files": [
+    "dist/**/*",
+    "electron-main.cjs",
+    "package.json"
+  ],
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": ["x64"]
+      }
+    ],
+    "icon": "public/favicon.ico"
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "perMachine": false,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "Twinforge Arena",
+    "uninstallDisplayName": "Twinforge Arena"
+  },
+  "publish": {
+    "provider": "github",
+    "owner": "twinforge",
+    "repo": "twinforge-arena"
+  }
+}
